@@ -22,6 +22,13 @@ import csv
 HOST = '127.0.0.1'
 PORT_IN = 5000
 PORT_OUT = 5001
+"""
+Ideea este ca pentru versiunea mica nu voi mai folosi efemeridele pentru satelitii naturali ai lui Jupiter, Saturn, Uranus si Neptun,
+reducand cu 1 GB datele din aplicatia finala
+
+"""
+bUseSatelites = False
+bUseModel = False
 
 # --- CONSTANTE FIZICE (RELIEF LUNAR) ---
 #RADIUS_SUN_KM = 695507.943
@@ -44,82 +51,84 @@ CUSTOM_DELTAT_YEAR_MAX = 2100
 N_LEVELS, N_FEATURES, LOG2_HASHMAP_SIZE = 20, 2, 21
 BASE_RES_LAT, FINEST_RES_LAT = 16, 46080
 PRIME_LON, PRIME_LAT = 1, 2654435761
+if bUseModel:
+    import torch
+    import torch.nn as nn
+    #import numpy as np
 
-import torch
-import torch.nn as nn
-#import numpy as np
+    class _Encoding(nn.Module):
+        def __init__(self, recommended_lon_cells):
+            super().__init__()
+            b = np.exp((np.log(FINEST_RES_LAT) - np.log(BASE_RES_LAT)) / (N_LEVELS - 1))
+            self.res_lat = [max(1, int(round(BASE_RES_LAT * (b ** l)))) for l in range(N_LEVELS)]
+            aspect = recommended_lon_cells / FINEST_RES_LAT
+            self.res_lon = [max(1, int(round(r * aspect))) for r in self.res_lat]
+            max_size = 2 ** LOG2_HASHMAP_SIZE
+            self.table_sizes, self.use_hash = [], []
+            for rlon, rlat in zip(self.res_lon, self.res_lat):
+                n = (rlon + 1) * (rlat + 1)
+                self.table_sizes.append(min(n, max_size))
+                self.use_hash.append(n > max_size)
+            self.embeddings = nn.ModuleList([nn.Embedding(s, N_FEATURES) for s in self.table_sizes])
 
-class _Encoding(nn.Module):
-    def __init__(self, recommended_lon_cells):
-        super().__init__()
-        b = np.exp((np.log(FINEST_RES_LAT) - np.log(BASE_RES_LAT)) / (N_LEVELS - 1))
-        self.res_lat = [max(1, int(round(BASE_RES_LAT * (b ** l)))) for l in range(N_LEVELS)]
-        aspect = recommended_lon_cells / FINEST_RES_LAT
-        self.res_lon = [max(1, int(round(r * aspect))) for r in self.res_lat]
-        max_size = 2 ** LOG2_HASHMAP_SIZE
-        self.table_sizes, self.use_hash = [], []
-        for rlon, rlat in zip(self.res_lon, self.res_lat):
-            n = (rlon + 1) * (rlat + 1)
-            self.table_sizes.append(min(n, max_size))
-            self.use_hash.append(n > max_size)
-        self.embeddings = nn.ModuleList([nn.Embedding(s, N_FEATURES) for s in self.table_sizes])
+        def _idx(self, ix, iy, lvl):
+            if not self.use_hash[lvl]:
+                return ix * (self.res_lat[lvl] + 1) + iy
+            h = (ix.to(torch.int64) * PRIME_LON) ^ (iy.to(torch.int64) * PRIME_LAT)
+            return h % self.table_sizes[lvl]
 
-    def _idx(self, ix, iy, lvl):
-        if not self.use_hash[lvl]:
-            return ix * (self.res_lat[lvl] + 1) + iy
-        h = (ix.to(torch.int64) * PRIME_LON) ^ (iy.to(torch.int64) * PRIME_LAT)
-        return h % self.table_sizes[lvl]
-
-    def forward(self, u, v):
-        out = []
-        for lvl in range(N_LEVELS):
-            rlon, rlat = self.res_lon[lvl], self.res_lat[lvl]
-            x, y = u * rlon, v * rlat
-            x0f, y0f = torch.floor(x), torch.floor(y)
-            fx, fy = (x - x0f).unsqueeze(-1), (y - y0f).unsqueeze(-1)
-            x0, x1 = x0f.long().clamp(0, rlon), (x0f.long() + 1).clamp(0, rlon)
-            y0, y1 = y0f.long().clamp(0, rlat), (y0f.long() + 1).clamp(0, rlat)
-            e00 = self.embeddings[lvl](self._idx(x0, y0, lvl))
-            e01 = self.embeddings[lvl](self._idx(x0, y1, lvl))
-            e10 = self.embeddings[lvl](self._idx(x1, y0, lvl))
-            e11 = self.embeddings[lvl](self._idx(x1, y1, lvl))
-            top = e00 * (1 - fx) + e10 * fx
-            bot = e01 * (1 - fx) + e11 * fx
-            out.append(top * (1 - fy) + bot * fy)
-        return torch.cat(out, dim=-1)
-
-
-class LunarAltitudeNet(nn.Module):
-    def __init__(self, recommended_lon_cells, hidden=256):
-        super().__init__()
-        self.encoding = _Encoding(recommended_lon_cells)
-        self.mlp = nn.Sequential(
-            nn.Linear(N_LEVELS * N_FEATURES, hidden), nn.GELU(),
-            nn.Linear(hidden, hidden), nn.GELU(),
-            nn.Linear(hidden, hidden), nn.GELU(),
-            nn.Linear(hidden, 1),
-        )
-
-    def forward(self, u, v):
-        return self.mlp(self.encoding(u, v)).squeeze(-1)
+        def forward(self, u, v):
+            out = []
+            for lvl in range(N_LEVELS):
+                rlon, rlat = self.res_lon[lvl], self.res_lat[lvl]
+                x, y = u * rlon, v * rlat
+                x0f, y0f = torch.floor(x), torch.floor(y)
+                fx, fy = (x - x0f).unsqueeze(-1), (y - y0f).unsqueeze(-1)
+                x0, x1 = x0f.long().clamp(0, rlon), (x0f.long() + 1).clamp(0, rlon)
+                y0, y1 = y0f.long().clamp(0, rlat), (y0f.long() + 1).clamp(0, rlat)
+                e00 = self.embeddings[lvl](self._idx(x0, y0, lvl))
+                e01 = self.embeddings[lvl](self._idx(x0, y1, lvl))
+                e10 = self.embeddings[lvl](self._idx(x1, y0, lvl))
+                e11 = self.embeddings[lvl](self._idx(x1, y1, lvl))
+                top = e00 * (1 - fx) + e10 * fx
+                bot = e01 * (1 - fx) + e11 * fx
+                out.append(top * (1 - fy) + bot * fy)
+            return torch.cat(out, dim=-1)
 
 
-def load(path, device="cpu"):
-    """Returneaza (model, metadata_dict) gata de folosit."""
-    ckpt = torch.load(path, map_location=device, weights_only=False)
-    model = LunarAltitudeNet(ckpt["recommended_lon_cells"]).to(device)
-    model.load_state_dict(ckpt["model_state"])
-    model.eval().float()
-    meta = {
-        "alt_mean": ckpt["alt_mean"], "alt_std": ckpt["alt_std"],
-        "limb_centers_deg": ckpt["limb_centers_deg"],
-        "band_half_width_deg": ckpt["band_half_width_deg"],
-        "lat_min": ckpt["lat_min"], "lat_max": ckpt["lat_max"],
-    }
-    return model, meta
+    class LunarAltitudeNet(nn.Module):
+        def __init__(self, recommended_lon_cells, hidden=256):
+            super().__init__()
+            self.encoding = _Encoding(recommended_lon_cells)
+            self.mlp = nn.Sequential(
+                nn.Linear(N_LEVELS * N_FEATURES, hidden), nn.GELU(),
+                nn.Linear(hidden, hidden), nn.GELU(),
+                nn.Linear(hidden, hidden), nn.GELU(),
+                nn.Linear(hidden, 1),
+            )
 
-_altitude_model, _altitude_meta = load("lunar_altitude_contact_bands_fp16_finetuned.pt", device="cpu")
+        def forward(self, u, v):
+            return self.mlp(self.encoding(u, v)).squeeze(-1)
 
+
+    def load(path, device="cpu"):
+        """Returneaza (model, metadata_dict) gata de folosit."""
+        ckpt = torch.load(path, map_location=device, weights_only=False)
+        model = LunarAltitudeNet(ckpt["recommended_lon_cells"]).to(device)
+        model.load_state_dict(ckpt["model_state"])
+        model.eval().float()
+        meta = {
+            "alt_mean": ckpt["alt_mean"], "alt_std": ckpt["alt_std"],
+            "limb_centers_deg": ckpt["limb_centers_deg"],
+            "band_half_width_deg": ckpt["band_half_width_deg"],
+            "lat_min": ckpt["lat_min"], "lat_max": ckpt["lat_max"],
+        }
+        return model, meta
+
+    _altitude_model, _altitude_meta = load("lunar_altitude_contact_bands_fp16_finetuned.pt", device="cpu")
+else:
+    _altitude_model = None
+    _altitude_meta = None
 
 def uses_custom_deltat(year):
     return year < CUSTOM_DELTAT_YEAR_MIN or year > CUSTOM_DELTAT_YEAR_MAX
@@ -219,7 +228,19 @@ if not load.exists('finals2000A.all'):
     load.download('finals2000A.all')
 
 ts = load.timescale(builtin= False)
-planets = load('de441.bsp')
+#planets = load('de441.bsp')
+
+if bUseSatelites:
+    ephemeris_file = 'de441.bsp'
+else:
+    ephemeris_file = 'de440.bsp'
+
+# Descărcăm efemeridele principale numai dacă nu există deja
+if not load.exists(ephemeris_file):
+    load.download(ephemeris_file)
+
+planets = load(ephemeris_file)
+
 earth, sun, moon = planets['earth'], planets['sun'], planets['moon']
 
 mercury = planets['mercury barycenter']
@@ -232,35 +253,32 @@ neptune = planets['neptune barycenter']
 
 # Le punem într-o listă fixă pentru a le procesa ușor în buclă
 target_planets = [mercury, venus, mars, jupiter, saturn, uranus, neptune]
+if bUseSatelites:
+    URL_JUP = 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/jup365.bsp'
+    URL_SAT = 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/sat441.bsp'
+    URL_NEP = 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/nep097.bsp'
 
-URL_JUP = 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/jup365.bsp'
-URL_SAT = 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/sat441.bsp'
-URL_NEP = 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/nep097.bsp'
+    #print("Verific baze de date sateliti...")
 
-#print("Verific baze de date sateliti...")
+    # Jupiter (jup365.bsp)
+    if not load.exists('jup365.bsp'):
+        load.download(URL_JUP)
+    eph_jup = load('jup365.bsp')
+    io, europa, ganymede, callisto = eph_jup['Io'], eph_jup['Europa'], eph_jup['Ganymede'], eph_jup['Callisto']
 
-# Jupiter (jup365.bsp)
-if not load.exists('jup365.bsp'):
-    load.download(URL_JUP)
-eph_jup = load('jup365.bsp')
-io, europa, ganymede, callisto = eph_jup['Io'], eph_jup['Europa'], eph_jup['Ganymede'], eph_jup['Callisto']
+    # Saturn (sat441.bsp)
+    if not load.exists('sat441.bsp'):
+        load.download(URL_SAT)
+    eph_sat = load('sat441.bsp')
+    titan = eph_sat['Titan']
 
-# Saturn (sat441.bsp)
-if not load.exists('sat441.bsp'):
-    load.download(URL_SAT)
-eph_sat = load('sat441.bsp')
-titan = eph_sat['Titan']
+    # Neptun (nep097.bsp)
+    if not load.exists('nep097.bsp'):
+        load.download(URL_NEP)
+    eph_nep = load('nep097.bsp')
+    triton = eph_nep['Triton']
 
-# Neptun (nep097.bsp)
-if not load.exists('nep097.bsp'):
-    load.download(URL_NEP)
-eph_nep = load('nep097.bsp')
-triton = eph_nep['Triton']
-
-major_moons = [io, europa, ganymede, callisto, titan, triton]
-
-# Lista fixă a tuturor celor 6 sateliți trimiși către Unreal Engine
-major_moons = [io, europa, ganymede, callisto, titan, triton]
+    major_moons = [io, europa, ganymede, callisto, titan, triton]
 
 #print(f"Server GATA! UDP {HOST}:{PORT_IN} -> {PORT_OUT}")
 
@@ -1543,15 +1561,16 @@ def generate_report_table(lat, lon, alt, t_current, lang, ref_year, ref_month):
     # 5. APLICARE CORECȚIE DE LIMB CU REȚEAUA NEURALĂ PENTRU TOATE CONTACTELE
     # =========================================================================
     corrected_events = {}
-    for name, t_ev in events.items():
-        limb_res = calculate_limb_corrected_contact(
-            observer, t_ev, sun, moon, _altitude_model, _altitude_meta,
-            contact_name=name
-        )
-        if limb_res and limb_res["t_corrected"] is not None:
-            corrected_events[name] = limb_res["t_corrected"]
-        else:
-            corrected_events[name] = t_ev  # Fallback
+    if bUseModel:
+        for name, t_ev in events.items():
+            limb_res = calculate_limb_corrected_contact(
+                observer, t_ev, sun, moon, _altitude_model, _altitude_meta,
+                contact_name=name
+            )
+            if limb_res and limb_res["t_corrected"] is not None:
+                corrected_events[name] = limb_res["t_corrected"]
+            else:
+                corrected_events[name] = t_ev  # Fallback
 
     # Calculăm durata oficială folosind timpii corectați de limb C2 și C3 (dacă există)
     duration_str = "0m 0.0s"
@@ -3113,12 +3132,15 @@ while True:
             planet_coords.extend([float(p_pos[0]), float(p_pos[1]), float(p_pos[2])])
 
         moon_coords = []
-        for m in major_moons:
-            try:
-                m_pos2 = wgs84.geographic_position_of(e_t.observe(m)).itrs_xyz.km
-                moon_coords.extend([float(m_pos2[0]), float(m_pos2[1]), float(m_pos2[2])])
-            except EphemerisRangeError:
-                moon_coords.extend([0.0, 0.0, 0.0])
+        if bUseSatelites: #daca am sateliti, pastrez logica veche, altfel nu
+            for m in major_moons:
+                try:
+                    m_pos2 = wgs84.geographic_position_of(e_t.observe(m)).itrs_xyz.km
+                    moon_coords.extend([float(m_pos2[0]), float(m_pos2[1]), float(m_pos2[2])])
+                except EphemerisRangeError:
+                    moon_coords.extend([0.0, 0.0, 0.0])
+        else:
+            moon_coords = [0.0] * 18
 
         gast_deg = t_current.gast * 15.0
 

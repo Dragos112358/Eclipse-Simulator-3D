@@ -35,6 +35,7 @@ const float COL_ALT = 1.8f;
 const float COL_AZI = 1.0f;
 const float COL_P = 0.8f;
 
+
 FSlateFontInfo GetMonoFont(int32 Size, bool bBold = false)
 {
 	static UFont* MonoFontObj = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/RobotoMono.RobotoMono"));
@@ -265,7 +266,10 @@ void UEclipseWidget::CreateTableHeader()
 	HeaderBg->SetContent(HeaderRow);
 	AddColumnText(HeaderRow, AOrbitalManager::TrString(TEXT("Eveniment"), TEXT("Event")), COL_EVENT, true);
 	AddColumnText(HeaderRow, AOrbitalManager::TrString(TEXT("Ora UTC"), TEXT("UTC Time")), COL_TIME, true);
-	AddColumnText(HeaderRow, AOrbitalManager::TrString(TEXT("Limb Lunar"), TEXT("Limb Correction")), COL_LIMB, true);
+	if (bUseModel)
+	{
+		AddColumnText(HeaderRow, AOrbitalManager::TrString(TEXT("Limb Lunar"), TEXT("Limb Correction")), COL_LIMB, true);
+	}
 	AddColumnText(HeaderRow, AOrbitalManager::TrString(TEXT("Alt"), TEXT("Alt")), COL_ALT, true);
 	AddColumnText(HeaderRow, AOrbitalManager::TrString(TEXT("Azi"), TEXT("Azi")), COL_AZI, true);
 	AddColumnText(HeaderRow, TEXT("P"), COL_P, true);
@@ -282,7 +286,7 @@ void UEclipseWidget::CreateTableRow(FString LineText, FString PhaseID)
 	if (!TableContainer) return;
 	TArray<FString> Parts;
 	LineText.ParseIntoArray(Parts, TEXT("|"), true);
-	if (Parts.Num() < 5) return;
+	if (Parts.Num() < (bUseModel ? 6 : 5)) return;
 
 	UOverlay* RowOverlay = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
 	UEclipseRowButton* RowBtn = WidgetTree->ConstructWidget<UEclipseRowButton>(UEclipseRowButton::StaticClass());
@@ -304,10 +308,24 @@ void UEclipseWidget::CreateTableRow(FString LineText, FString PhaseID)
 	// Parametrii veniți direct din linia formatată de SetReportText
 	FString EventText = Parts[0].TrimStartAndEnd();
 	FString TimeText = Parts[1].TrimStartAndEnd();
-	FString LimbText = Parts[2].TrimStartAndEnd(); // Aici va fi diferența calculată în secunde
-	FString AltText = Parts[3].TrimStartAndEnd();
-	FString AziText = Parts[4].TrimStartAndEnd();
-	FString PText = Parts[5].TrimStartAndEnd();
+	FString LimbText;
+	FString AltText;
+	FString AziText;
+	FString PText;
+
+	if (bUseModel)
+	{
+		LimbText = Parts[2].TrimStartAndEnd(); // Diferenta calculata in secunde
+		AltText = Parts[3].TrimStartAndEnd();
+		AziText = Parts[4].TrimStartAndEnd();
+		PText = Parts[5].TrimStartAndEnd();
+	}
+	else
+	{
+		AltText = Parts[2].TrimStartAndEnd();
+		AziText = Parts[3].TrimStartAndEnd();
+		PText = Parts[4].TrimStartAndEnd();
+	}
 
 	if (EventText.Contains(TEXT("Rasarit"))) EventText = AOrbitalManager::TrString(TEXT("Rasarit"), TEXT("Sunrise"));
 	if (EventText.Contains(TEXT("Apus"))) EventText = AOrbitalManager::TrString(TEXT("Apus"), TEXT("Sunset"));
@@ -332,7 +350,10 @@ void UEclipseWidget::CreateTableRow(FString LineText, FString PhaseID)
 	// Ordinea exactă a coloanelor în interfață
 	AddColumnText(RowContent, EventText, COL_EVENT, false);
 	AddColumnText(RowContent, TimeText, COL_TIME, false);
-	AddColumnText(RowContent, LimbText, COL_LIMB, false); // Coloana de Limb Correction corect plasată
+	if (bUseModel)
+	{
+		AddColumnText(RowContent, LimbText, COL_LIMB, false); // Coloana de Limb Correction corect plasata
+	}
 	AddColumnText(RowContent, AltText, COL_ALT, false);
 	AddColumnText(RowContent, AziText, COL_AZI, false);
 	AddColumnText(RowContent, PText, COL_P, false);
@@ -359,7 +380,9 @@ void UEclipseWidget::SetReportText(FString Text)
 	}
 
 	RawReportText = Text;
-	RawCsvText = TEXT("Event,UTC Time,Limb Correction,Alt,Azi,P\n");
+	RawCsvText = bUseModel
+		? TEXT("Event,UTC Time,Limb Correction,Alt,Azi,P\n")
+		: TEXT("Event,UTC Time,Alt,Azi,P\n");
 
 	if (!TableContainer) return;
 	TableContainer->ClearChildren();
@@ -438,7 +461,9 @@ void UEclipseWidget::SetReportText(FString Text)
 	{
 		FEventPair& Pair = PairedEvents[Key];
 		// Preferăm linia cu Limb (`LimbLine`) dacă există, altfel o luăm pe cea normală
-		FString ActiveLine = !Pair.LimbLine.IsEmpty() ? Pair.LimbLine : Pair.NormalLine;
+		FString ActiveLine = (bUseModel && !Pair.LimbLine.IsEmpty())
+			? Pair.LimbLine
+			: Pair.NormalLine;
 		if (ActiveLine.IsEmpty()) continue;
 
 		TArray<FString> Parts;
@@ -454,7 +479,7 @@ void UEclipseWidget::SetReportText(FString Text)
 			FString LimbDiffStr = TEXT("0.0s");
 
 			// Calculăm diferența reală dintre timpul normal și cel cu limb correction
-			if (!Pair.NormalLine.IsEmpty() && !Pair.LimbLine.IsEmpty())
+			if (bUseModel && !Pair.NormalLine.IsEmpty() && !Pair.LimbLine.IsEmpty())
 			{
 				TArray<FString> NormParts, LimbParts;
 				Pair.NormalLine.ParseIntoArray(NormParts, TEXT("|"), true);
@@ -471,7 +496,15 @@ void UEclipseWidget::SetReportText(FString Text)
 			}
 
 			// Construim linia unificată cu 6 elemente (Eveniment pur, Ora corectată, Limb Diff, Alt, Azi, P)
-			FString FormattedLineForTable = FString::Printf(TEXT("%s | %s | %s | %s | %s | %s"), *Ev, *Ti, *LimbDiffStr, *Al, *Az, *P_);
+			FString FormattedLineForTable;
+			if (bUseModel)
+			{
+				FormattedLineForTable = FString::Printf(TEXT("%s | %s | %s | %s | %s | %s"), *Ev, *Ti, *LimbDiffStr, *Al, *Az, *P_);
+			}
+			else
+			{
+				FormattedLineForTable = FString::Printf(TEXT("%s | %s | %s | %s | %s"), *Ev, *Ti, *Al, *Az, *P_);
+			}
 			CreateTableRow(FormattedLineForTable, Ev);
 
 			float AltValue = FCString::Atof(*Al);
@@ -484,8 +517,16 @@ void UEclipseWidget::SetReportText(FString Text)
 			if (Ev.Contains(TEXT("Rasarit"))) Ev = AOrbitalManager::TrString(TEXT("Rasarit"), TEXT("Sunrise"));
 			if (Ev.Contains(TEXT("Apus"))) Ev = AOrbitalManager::TrString(TEXT("Apus"), TEXT("Sunset"));
 
-			FString CsvLine = FString::Printf(TEXT("%s,%s,%s,%s,%s,%s\n"), *Ev, *Ti, *LimbDiffStr, *Al, *Az, *P_);
-			RawCsvText += CsvLine;
+			if (bUseModel)
+			{
+				FString CsvLine = FString::Printf(TEXT("%s,%s,%s,%s,%s,%s\n"), *Ev, *Ti, *LimbDiffStr, *Al, *Az, *P_);
+				RawCsvText += CsvLine;
+			}
+			else
+			{
+				FString CsvLine = FString::Printf(TEXT("%s,%s,%s,%s,%s\n"), *Ev, *Ti, *Al, *Az, *P_);
+				RawCsvText += CsvLine;
+			}
 		}
 	}
 
@@ -554,7 +595,9 @@ void UEclipseWidget::OnSaveTxtClicked()
 		for (const FString& Key : Ordered)
 		{
 			const FPair& Pair = Paired[Key];
-			const FString& Active = !Pair.Limb.IsEmpty() ? Pair.Limb : Pair.Normal;
+			const FString& Active = (bUseModel && !Pair.Limb.IsEmpty())
+				? Pair.Limb
+				: Pair.Normal;
 			if (Active.IsEmpty()) continue;
 
 			TArray<FString> Parts;
@@ -567,9 +610,9 @@ void UEclipseWidget::OnSaveTxtClicked()
 			R.Alt = Parts[2].TrimStartAndEnd();
 			R.Azi = Parts[3].TrimStartAndEnd();
 			R.P = Parts[4].TrimStartAndEnd();
-			R.Limb = TEXT("0.0s");
+			R.Limb = bUseModel ? TEXT("0.0s") : TEXT("");
 
-			if (!Pair.Normal.IsEmpty() && !Pair.Limb.IsEmpty())
+			if (bUseModel && !Pair.Normal.IsEmpty() && !Pair.Limb.IsEmpty())
 			{
 				TArray<FString> N, L;
 				Pair.Normal.ParseIntoArray(N, TEXT("|"), true);
@@ -616,18 +659,35 @@ void UEclipseWidget::OnSaveTxtClicked()
 	}
 
 	// --- Tabel: aceleași coloane și același antet ca în fereastră ---
-	auto MakeRow = [](const FString& Ev, const FString& Time, const FString& Limb,
+	auto MakeRow = [this](const FString& Ev, const FString& Time, const FString& Limb,
 		const FString& Alt, const FString& Azi, const FString& P) -> FString
 		{
-			return FString::Printf(TEXT("  %-10s|  %-12s|  %-16s|  %-20s|  %-10s|  %-4s\n"),
-				*Ev, *Time, *Limb, *Alt, *Azi, *P);
+			if (bUseModel)
+			{
+				return FString::Printf(TEXT("  %-10s|  %-12s|  %-16s|  %-20s|  %-10s|  %-4s\n"),
+					*Ev, *Time, *Limb, *Alt, *Azi, *P);
+			}
+
+			return FString::Printf(TEXT("  %-10s|  %-12s|  %-20s|  %-10s|  %-4s\n"),
+				*Ev, *Time, *Alt, *Azi, *P);
 		};
 
-	FString HeaderRow = MakeRow(
-		AOrbitalManager::TrString(TEXT("Eveniment"), TEXT("Event")),
-		AOrbitalManager::TrString(TEXT("Ora UTC"), TEXT("UTC Time")),
-		AOrbitalManager::TrString(TEXT("Limb Lunar"), TEXT("Limb Correction")),
-		TEXT("Alt"), TEXT("Azi"), TEXT("P"));
+	FString HeaderRow;
+	if (bUseModel)
+	{
+		HeaderRow = MakeRow(
+			AOrbitalManager::TrString(TEXT("Eveniment"), TEXT("Event")),
+			AOrbitalManager::TrString(TEXT("Ora UTC"), TEXT("UTC Time")),
+			AOrbitalManager::TrString(TEXT("Limb Lunar"), TEXT("Limb Correction")),
+			TEXT("Alt"), TEXT("Azi"), TEXT("P"));
+	}
+	else
+	{
+		HeaderRow = MakeRow(
+			AOrbitalManager::TrString(TEXT("Eveniment"), TEXT("Event")),
+			AOrbitalManager::TrString(TEXT("Ora UTC"), TEXT("UTC Time")),
+			TEXT(""), TEXT("Alt"), TEXT("Azi"), TEXT("P"));
+	}
 	FString Sep = FString::ChrN(HeaderRow.Len() - 1, TEXT('-')) + TEXT("\n");
 
 	FString TableData = AOrbitalManager::TrString(TEXT("[ TABEL EVENIMENTE (CONTACTE) ]\n"), TEXT("[ EVENT TABLE (CONTACTS) ]\n"));
@@ -730,7 +790,9 @@ void UEclipseWidget::OnSaveCsvClicked()
 		for (const FString& Key : Ordered)
 		{
 			const FPair& Pair = Paired[Key];
-			const FString& Active = !Pair.Limb.IsEmpty() ? Pair.Limb : Pair.Normal;
+			const FString& Active = (bUseModel && !Pair.Limb.IsEmpty())
+				? Pair.Limb
+				: Pair.Normal;
 			if (Active.IsEmpty()) continue;
 
 			TArray<FString> Parts;
@@ -743,9 +805,9 @@ void UEclipseWidget::OnSaveCsvClicked()
 			R.Alt = Parts[2].TrimStartAndEnd();
 			R.Azi = Parts[3].TrimStartAndEnd();
 			R.P = Parts[4].TrimStartAndEnd();
-			R.Limb = TEXT("0.0s");
+			R.Limb = bUseModel ? TEXT("0.0s") : TEXT("");
 
-			if (!Pair.Normal.IsEmpty() && !Pair.Limb.IsEmpty())
+			if (bUseModel && !Pair.Normal.IsEmpty() && !Pair.Limb.IsEmpty())
 			{
 				TArray<FString> N, L;
 				Pair.Normal.ParseIntoArray(N, TEXT("|"), true);
@@ -773,14 +835,31 @@ void UEclipseWidget::OnSaveCsvClicked()
 	}
 
 	// --- Construire CSV: același antet și aceleași coloane ca în tabel ---
-	FString Csv = FString::Printf(TEXT("%s,%s,%s,Alt,Azi,P\n"),
-		*AOrbitalManager::TrString(TEXT("Eveniment"), TEXT("Event")),
-		*AOrbitalManager::TrString(TEXT("Ora UTC"), TEXT("UTC Time")),
-		*AOrbitalManager::TrString(TEXT("Limb Lunar"), TEXT("Limb Correction")));
+	FString Csv;
+	if (bUseModel)
+	{
+		Csv = FString::Printf(TEXT("%s,%s,%s,Alt,Azi,P\n"),
+			*AOrbitalManager::TrString(TEXT("Eveniment"), TEXT("Event")),
+			*AOrbitalManager::TrString(TEXT("Ora UTC"), TEXT("UTC Time")),
+			*AOrbitalManager::TrString(TEXT("Limb Lunar"), TEXT("Limb Correction")));
+	}
+	else
+	{
+		Csv = FString::Printf(TEXT("%s,%s,Alt,Azi,P\n"),
+			*AOrbitalManager::TrString(TEXT("Eveniment"), TEXT("Event")),
+			*AOrbitalManager::TrString(TEXT("Ora UTC"), TEXT("UTC Time")));
+	}
 
 	for (const FRow& R : Rows)
 	{
-		Csv += FString::Printf(TEXT("%s,%s,%s,%s,%s,%s\n"), *R.Ev, *R.Time, *R.Limb, *R.Alt, *R.Azi, *R.P);
+		if (bUseModel)
+		{
+			Csv += FString::Printf(TEXT("%s,%s,%s,%s,%s,%s\n"), *R.Ev, *R.Time, *R.Limb, *R.Alt, *R.Azi, *R.P);
+		}
+		else
+		{
+			Csv += FString::Printf(TEXT("%s,%s,%s,%s,%s\n"), *R.Ev, *R.Time, *R.Alt, *R.Azi, *R.P);
+		}
 	}
 
 	FString FinalSavePath = TEXT("");

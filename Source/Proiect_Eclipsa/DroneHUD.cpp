@@ -701,7 +701,7 @@ void ADroneHUD::DrawHUD()
 		{
 			Center2 = PC_Cam2->PlayerCameraManager->GetCameraLocation();
 		}
-		if (Manager->bShowMoonLabels)
+		if (Manager->bShowMoonLabels && Manager->bUseSatelites == true)
 		{
 			int32 CurrentYear = Manager->CurrentDate.Year;
 			for (const auto& Moon : Manager->MajorMoonsList)

@@ -67,6 +67,10 @@ private:
 	UPROPERTY() UImage* PhaseIndicatorImage;
 	UPROPERTY() UTextBlock* GeneralInfoText; //informatii generale cu privire la eclipse
 	UPROPERTY() UVerticalBox* TableContainer; //continut tabel (am de la 3 la 6 linii)
+
+	UPROPERTY() //daca am sau nu modelul
+	bool bUseModel = false;
+
 	void AddColumnText(UHorizontalBox* RowBox, FString Text, float WidthWeight, bool bIsHeader);
 	void CreateTableHeader();
 	void CreateTableRow(FString LineText, FString PhaseID);

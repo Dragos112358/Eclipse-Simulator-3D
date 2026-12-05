@@ -428,6 +428,7 @@ public:
 	// Comutatoare separate, exact ca la Luna
 	bool bShowEarthShadowUmbra = false;
 	bool bShowEarthShadowPenumbra = false;
+	bool bUseSatelites = false;
 
 	void DrawEarthUmbraCone(FVector SunDirUnreal, double DistSun_Cm, FVector PlayerPosUnreal);
 	void DrawEarthPenumbraCone(FVector SunDirUnreal, double DistSun_Cm, FVector PlayerPosUnreal);

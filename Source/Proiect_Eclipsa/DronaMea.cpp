@@ -1564,9 +1564,11 @@ void ADronaMea::TeleportClick()
 				}
 				TArray<FString> MNames = { "Io", "Europa", "Ganymede", "Callisto", "Titan", "Triton" };
 				TArray<double> MRadiusKm = { 1821.6, 1560.8, 2634.1, 2410.3, 2574.7, 1353.4 };
-				for (int32 i = 0; i < Manager->MajorMoonsMeshes.Num() && i < MNames.Num() && i < Manager->MajorMoonsList.Num(); i++)
-				{
-					CheckBodyClick(Manager->MajorMoonsMeshes[i], MNames[i], MRadiusKm[i], Manager->MajorMoonsList[i].DistanceKm);
+				if(Manager->bUseSatelites == true){
+					for (int32 i = 0; i < Manager->MajorMoonsMeshes.Num() && i < MNames.Num() && i < Manager->MajorMoonsList.Num(); i++)
+					{
+						CheckBodyClick(Manager->MajorMoonsMeshes[i], MNames[i], MRadiusKm[i], Manager->MajorMoonsList[i].DistanceKm);
+					}
 				}
 				if (Manager->ControlledMoon)
 				{
@@ -1808,7 +1810,8 @@ void ADronaMea::UpdateAutoTracking(float DeltaTime)
 			}
 		}
 		//daca nu exista target valid intre planete, poate urmaresc sateliti naturali
-		if (!bHasValidTarget)
+
+		if (!bHasValidTarget && Manager->bUseSatelites == true)
 		{
 			for (const AOrbitalManager::FPlanetData& SMoon : Manager->MajorMoonsList)
 			{

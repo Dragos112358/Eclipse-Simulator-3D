@@ -205,7 +205,10 @@ TSharedRef<SWidget> UEclipseBrowserWidget::RebuildWidget()
 	FilterMenuLabel->SetFont(GetFont(12));
 	FilterMenuButton->AddChild(FilterMenuLabel);
 	USizeBox* FilterMenuSizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	FilterMenuSizeBox->SetWidthOverride(400.f);
+	//FilterMenuSizeBox->SetWidthOverride(400.f);
+	FilterMenuSizeBox->SetWidthOverride(
+		CurrentMode == ECatalogMode::Lunar ? 500.f : 250.f
+	);
 	FilterMenuSizeBox->SetContent(FilterMenuButton);
 	FilterBar->AddChildToHorizontalBox(FilterMenuSizeBox)->SetVerticalAlignment(VAlign_Center);
 	UpdateFilterMenuLabel();
@@ -237,7 +240,7 @@ TSharedRef<SWidget> UEclipseBrowserWidget::RebuildWidget()
 	LocationModeComboBox->AddOption(AOrbitalManager::TrString("Toate Locurile", "All Locations"));
 	LocationModeComboBox->AddOption(AOrbitalManager::TrString("Doar Aici (Drona)", "Only Here (Drone)"));
 	FString DetectedCountry = ExtractCurrentCountryName();
-	FString CountryOptionLabel;
+	/*FString CountryOptionLabel;
 	if (DetectedCountry.IsEmpty())
 	{
 		CountryOptionLabel = AOrbitalManager::TrString("Tara Curenta (Necunoscuta)", "Current Country (Unknown)");
@@ -247,7 +250,24 @@ TSharedRef<SWidget> UEclipseBrowserWidget::RebuildWidget()
 		CountryOptionLabel = FString::Printf(TEXT("%s: %s"),
 			*AOrbitalManager::TrString("Tara Curenta", "Current Country"), *DetectedCountry);
 	}
+	LocationModeComboBox->AddOption(CountryOptionLabel);*/
+
+	FString CountryOptionLabel;
+
+	if (DetectedCountry.IsEmpty())
+	{
+		CountryOptionLabel = AOrbitalManager::TrString(
+			"Tara Necunoscuta",
+			"Unknown Country"
+		);
+	}
+	else
+	{
+		CountryOptionLabel = DetectedCountry;
+	}
+
 	LocationModeComboBox->AddOption(CountryOptionLabel);
+
 	AOrbitalManager* InitManager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
 	if (InitManager && InitManager->CountryPoints.Num() == 0)
 	{
@@ -255,7 +275,18 @@ TSharedRef<SWidget> UEclipseBrowserWidget::RebuildWidget()
 	}
 	LocationModeComboBox->SetSelectedIndex(0);
 	LocationModeComboBox->OnSelectionChanged.AddDynamic(this, &UEclipseBrowserWidget::OnLocationModeChanged);
-	FilterBar->AddChildToHorizontalBox(LocationModeComboBox)->SetPadding(FMargin(10.f, 0.f, 0.f, 0.f));
+	//FilterBar->AddChildToHorizontalBox(LocationModeComboBox)->SetPadding(FMargin(10.f, 0.f, 0.f, 0.f));
+	USizeBox* LocationSizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	LocationSizeBox->SetWidthOverride(250.f);
+	LocationSizeBox->SetContent(LocationModeComboBox);
+
+	FilterBar->AddChildToHorizontalBox(LocationSizeBox)
+		->SetPadding(FMargin(10.f, 0.f, 0.f, 0.f));
+	LocationSizeBox->SetVisibility(
+		CurrentMode == ECatalogMode::Lunar
+		? ESlateVisibility::Collapsed
+		: ESlateVisibility::Visible
+	);
 	LocationModeComboBox->SetVisibility(CurrentMode == ECatalogMode::Lunar ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 	ApplyTxt->SetText(AOrbitalManager::Tr(" CAUTA ", " SEARCH "));
 	ApplyTxt->SetFont(GetFont(12, true));
@@ -2413,8 +2444,32 @@ void UEclipseBrowserWidget::RefreshLunarList()
 	LunarRowDataMap.Empty();
 	AOrbitalManager* Manager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
 	if (!Manager) return;
-	int32 MinYear = (MinYearInput && !MinYearInput->GetText().IsEmpty()) ? FCString::Atoi(*MinYearInput->GetText().ToString()) : -13000;
-	int32 MaxYear = (MaxYearInput && !MaxYearInput->GetText().IsEmpty()) ? FCString::Atoi(*MaxYearInput->GetText().ToString()) : 17000;
+	const int32 MinAllowedYear = Manager->bUseSatelites ? -13000 : 1550;
+	const int32 MaxAllowedYear = Manager->bUseSatelites ? 17000 : 2649;
+
+	int32 MinYear = (MinYearInput && !MinYearInput->GetText().IsEmpty())
+		? FCString::Atoi(*MinYearInput->GetText().ToString())
+		: MinAllowedYear;
+
+	int32 MaxYear = (MaxYearInput && !MaxYearInput->GetText().IsEmpty())
+		? FCString::Atoi(*MaxYearInput->GetText().ToString())
+		: MaxAllowedYear;
+
+	if (MinYear > MaxYear)
+	{
+		int32 Temp = MinYear;
+		MinYear = MaxYear;
+		MaxYear = Temp;
+	}
+
+	MinYear = FMath::Clamp(MinYear, MinAllowedYear, MaxAllowedYear);
+	MaxYear = FMath::Clamp(MaxYear, MinAllowedYear, MaxAllowedYear);
+
+	if (MinYearInput)
+		MinYearInput->SetText(FText::FromString(FString::FromInt(MinYear)));
+
+	if (MaxYearInput)
+		MaxYearInput->SetText(FText::FromString(FString::FromInt(MaxYear)));
 	TArray<FLunarEclipseElements> Filtered;
 	for (const FLunarEclipseElements& E : Manager->AllLunarEclipses)
 	{
@@ -2591,20 +2646,40 @@ void UEclipseBrowserWidget::RefreshList()
 	EclipseListScroll->ClearChildren();
 	CurrentlyShownCount = 0;
 	FullDataCache.Empty();
-	int32 MinYear = -99999;
-	int32 MaxYear = 99999;
+
+	AOrbitalManager* CatalogManager = Cast<AOrbitalManager>(
+		UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
+
+	if (!CatalogManager) return;
+
+	const int32 MinAllowedYear = CatalogManager->bUseSatelites ? -13000 : 1550;
+	const int32 MaxAllowedYear = CatalogManager->bUseSatelites ? 17000 : 2649;
+	
+	int32 MinYear = MinAllowedYear;
+	int32 MaxYear = MaxAllowedYear;
+
 	if (MinYearInput && !MinYearInput->GetText().IsEmpty())
 		MinYear = FCString::Atoi(*MinYearInput->GetText().ToString());
+
 	if (MaxYearInput && !MaxYearInput->GetText().IsEmpty())
 		MaxYear = FCString::Atoi(*MaxYearInput->GetText().ToString());
+
 	if (MinYear > MaxYear)
 	{
 		int32 Temp = MinYear;
 		MinYear = MaxYear;
 		MaxYear = Temp;
-		if (MinYearInput) MinYearInput->SetText(FText::FromString(FString::FromInt(MinYear)));
-		if (MaxYearInput) MaxYearInput->SetText(FText::FromString(FString::FromInt(MaxYear)));
 	}
+
+	MinYear = FMath::Clamp(MinYear, MinAllowedYear, MaxAllowedYear);
+	MaxYear = FMath::Clamp(MaxYear, MinAllowedYear, MaxAllowedYear);
+
+	if (MinYearInput)
+		MinYearInput->SetText(FText::FromString(FString::FromInt(MinYear)));
+
+	if (MaxYearInput)
+		MaxYearInput->SetText(FText::FromString(FString::FromInt(MaxYear)));
+
 	AOrbitalManager* LocManager = nullptr;
 	const TArray<FCountryPoint>* ActiveCountryPoints = nullptr;
 	double CachedDeltaT = 69.184;
@@ -2897,21 +2972,49 @@ void UEclipseBrowserWidget::OnCloseClicked() { SetVisibility(ESlateVisibility::C
 void UEclipseBrowserWidget::OnSwitchToSolar()
 {
 	CurrentMode = ECatalogMode::Solar;
+	if (FilterMenuButton)
+	{
+		if (USizeBox* FilterBox = Cast<USizeBox>(FilterMenuButton->GetParent()))
+		{
+			FilterBox->SetWidthOverride(250.f);
+		}
+	}
 	RefreshTabColors();
 	UpdateFilterMenuLabel();
 	RefreshFilterDropdownContent();
-	if (LocationModeComboBox) LocationModeComboBox->SetVisibility(ESlateVisibility::Visible);
+	//if (LocationModeComboBox) LocationModeComboBox->SetVisibility(ESlateVisibility::Visible);
+	if (LocationModeComboBox)
+	{
+		LocationModeComboBox->SetVisibility(ESlateVisibility::Visible);
+
+		if (USizeBox* LocationBox = Cast<USizeBox>(LocationModeComboBox->GetParent()))
+		{
+			LocationBox->SetVisibility(ESlateVisibility::Visible);
+			LocationBox->SetWidthOverride(250.f);
+		}
+	}
 	RefreshList();
 }
 void UEclipseBrowserWidget::OnSwitchToLunar()
 {
 	CurrentMode = ECatalogMode::Lunar;
+	if (FilterMenuButton)
+	{
+		if (USizeBox* FilterBox = Cast<USizeBox>(FilterMenuButton->GetParent()))
+		{
+			FilterBox->SetWidthOverride(500.f);
+		}
+	}
 	RefreshTabColors();
 	UpdateFilterMenuLabel();
 	RefreshFilterDropdownContent();
 	if (LocationModeComboBox)
 	{
 		LocationMode = ELocationFilterMode::None;
+		if (USizeBox* LocationBox = Cast<USizeBox>(LocationModeComboBox->GetParent()))
+		{
+			LocationBox->SetVisibility(ESlateVisibility::Collapsed);
+		}
 		LocationModeComboBox->SetSelectedIndex(0);
 		LocationModeComboBox->SetVisibility(ESlateVisibility::Collapsed);
 	}
@@ -3114,10 +3217,13 @@ void UMainMenuWidget::OpenBrowser()
 			}
 			TArray<FEclipseData> UI_Data;
 			UI_Data.Reserve(Manager->AllEclipses.Num());
+			const int32 MinAllowedYear = Manager->bUseSatelites ? -13000 : 1550;
+			const int32 MaxAllowedYear = Manager->bUseSatelites ? 17000 : 2649;
 			for (int32 Idx = 0; Idx < Manager->AllEclipses.Num(); Idx++)
 			{
 				const FBesselianElements& RawEclipse = Manager->AllEclipses[Idx];
-				if (RawEclipse.Year < -13000 || RawEclipse.Year > 17000) continue;
+				//if (RawEclipse.Year < -13000 || RawEclipse.Year > 17000) continue;
+				if (RawEclipse.Year < MinAllowedYear || RawEclipse.Year > MaxAllowedYear) continue;
 				if (RawEclipse.Month < 1 || RawEclipse.Month > 12) continue;
 				int32 AbsYear = FMath::Abs(RawEclipse.Year);
 				bool bIsOriginalYearLeap = ((AbsYear % 4 == 0 && AbsYear % 100 != 0) || (AbsYear % 400 == 0));
@@ -4425,7 +4531,10 @@ void UTimeControlWidget::SelectDay(int32 Day)
 }
 void UTimeControlWidget::OnPrevMonthClicked()
 {
-	if (CurrentSelectedYear <= -13000 && CurrentSelectedMonth == 1)
+	AOrbitalManager* Manager999 = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
+	const int32 MinAllowedYear = (Manager999 && Manager999->bUseSatelites) ? -13000 : 1550;
+
+	if (CurrentSelectedYear <= MinAllowedYear && CurrentSelectedMonth == 1)
 	{
 		return;
 	}
@@ -4440,7 +4549,10 @@ void UTimeControlWidget::OnPrevMonthClicked()
 }
 void UTimeControlWidget::OnNextMonthClicked()
 {
-	if (CurrentSelectedYear >= 17000 && CurrentSelectedMonth == 12)
+	AOrbitalManager* Manager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
+	const int32 MaxAllowedYear = (Manager && Manager->bUseSatelites) ? 17000 : 2649;
+
+	if (CurrentSelectedYear >= MaxAllowedYear && CurrentSelectedMonth == 12)
 	{
 		return;
 	}
@@ -4457,12 +4569,14 @@ void UTimeControlWidget::OnApplyTimeClicked()
 {
 	AOrbitalManager* Manager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
 	if (!Manager) return;
+	const int32 MinAllowedYear = Manager->bUseSatelites ? -13000 : 1550;
+	const int32 MaxAllowedYear = Manager->bUseSatelites ? 17000 : 2649;
 	if (DayInput && MonthInput && YearInput)
 	{
 		int32 InputDay = FCString::Atoi(*DayInput->GetText().ToString());
 		int32 InputMonth = FCString::Atoi(*MonthInput->GetText().ToString());
 		int32 InputYear = FCString::Atoi(*YearInput->GetText().ToString());
-		if (InputMonth >= 1 && InputMonth <= 12 && InputYear >= -13000 && InputYear <= 17000)
+		if (InputMonth >= 1 && InputMonth <= 12 && InputYear >= MinAllowedYear && InputYear <= MaxAllowedYear)
 		{
 			int32 MaxDays = GetDaysInMonthCustom(InputMonth, InputYear);
 			if (InputDay >= 1 && InputDay <= MaxDays)
@@ -4680,12 +4794,21 @@ TSharedRef<SWidget> UOpticsMenuWidget::RebuildWidget()
 	TargetComboBox->AddOption(AOrbitalManager::TrString(TEXT("Saturn"), TEXT("Saturn")));
 	TargetComboBox->AddOption(AOrbitalManager::TrString(TEXT("Uranus"), TEXT("Uranus")));
 	TargetComboBox->AddOption(AOrbitalManager::TrString(TEXT("Neptun"), TEXT("Neptune")));
-	TargetComboBox->AddOption(TEXT("Io"));
-	TargetComboBox->AddOption(TEXT("Europa"));
-	TargetComboBox->AddOption(TEXT("Ganymede"));
-	TargetComboBox->AddOption(TEXT("Callisto"));
-	TargetComboBox->AddOption(TEXT("Titan"));
-	TargetComboBox->AddOption(TEXT("Triton"));
+
+	AOrbitalManager* Manager123456 = Cast<AOrbitalManager>(
+		UGameplayStatics::GetActorOfClass(
+			GetWorld(),
+			AOrbitalManager::StaticClass()
+		)
+	);
+	if (Manager123456 && Manager123456->bUseSatelites == true) {
+		TargetComboBox->AddOption(TEXT("Io"));
+		TargetComboBox->AddOption(TEXT("Europa"));
+		TargetComboBox->AddOption(TEXT("Ganymede"));
+		TargetComboBox->AddOption(TEXT("Callisto"));
+		TargetComboBox->AddOption(TEXT("Titan"));
+		TargetComboBox->AddOption(TEXT("Triton"));
+	}
 	FString CurrentTarget = AOrbitalManager::TrString(TEXT("Libera (Niciunul)"), TEXT("Free (None)"));
 	APlayerController* PC100 = GetOwningPlayer();
 	if (PC100)
@@ -4864,7 +4987,7 @@ void UOpticsMenuWidget::AutoFitFOV(bool bFitHeight)
 				break;
 			}
 		}
-		if (!bFound)
+		if (!bFound && OrbManager->bUseSatelites == true)
 		{
 			for (const auto& MoonRef : OrbManager->MajorMoonsList)
 			{
@@ -5631,6 +5754,8 @@ void UVideoExportMenuWidget::OnStartRecordingClicked()
 	UWorld* World = GetWorld();
 	if (!World) return;
 	AOrbitalManager* Manager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(World, AOrbitalManager::StaticClass()));
+	const int32 MinAllowedYear = (Manager && Manager->bUseSatelites) ? -13000 : 1550;
+	const int32 MaxAllowedYear = (Manager && Manager->bUseSatelites) ? 17000 : 2649;
 	auto GetInt = [](UEditableTextBox* Box) -> int32 { return (!Box || Box->GetText().IsEmpty()) ? 0 : FCString::Atoi(*Box->GetText().ToString()); };
 	int32 SY = GetInt(StartYInput); int32 SM = GetInt(StartMInput); int32 SD = GetInt(StartDInput);
 	int32 SH = GetInt(StartHInput); int32 SMin = GetInt(StartMinInput); int32 SS = GetInt(StartSInput);
@@ -5645,9 +5770,11 @@ void UVideoExportMenuWidget::OnStartRecordingClicked()
 		}
 		else { SY = 2024; SM = 1; SD = 1; }
 	}
+	SY = FMath::Clamp(SY, MinAllowedYear, MaxAllowedYear);
 	SimYear = SY; SimMonth = SM; SimDay = SD;
 	SimHour = SH; SimMinute = SMin; SimSecond = SS;
 	int32 EY = GetInt(StopYInput); int32 EM = GetInt(StopMInput); int32 ED = GetInt(StopDInput);
+	EY = FMath::Clamp(EY, MinAllowedYear, MaxAllowedYear);
 	int32 EH = GetInt(StopHInput); int32 EMin = GetInt(StopMinInput); int32 ES = GetInt(StopSInput);
 	if (EM < 1 || EM > 12 || ED < 1 || ED > 31)
 	{
@@ -5868,6 +5995,8 @@ void UVideoExportMenuWidget::OnTakeScreenshotClicked()
 	int32 CheckMin = GetInt(StartMinInput);
 	int32 CheckSec = GetInt(StartSInput);
 	AOrbitalManager* Manager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(World, AOrbitalManager::StaticClass()));
+	const int32 MinAllowedYear = (Manager && Manager->bUseSatelites) ? -13000 : 1550;
+	const int32 MaxAllowedYear = (Manager && Manager->bUseSatelites) ? 17000 : 2649;
 	if (CheckMonth < 1 || CheckMonth > 12 || CheckDay < 1 || CheckDay > 31)
 	{
 		if (Manager)
@@ -5885,6 +6014,7 @@ void UVideoExportMenuWidget::OnTakeScreenshotClicked()
 			CheckYear = 2024; CheckMonth = 1; CheckDay = 1;
 		}
 	}
+	CheckYear = FMath::Clamp(CheckYear, MinAllowedYear, MaxAllowedYear);
 	SimYear = CheckYear; SimMonth = CheckMonth; SimDay = CheckDay;
 	SimHour = CheckHour; SimMinute = CheckMin; SimSecond = CheckSec;
 	auto GetFloat = [](UEditableTextBox* Box) -> float { return (!Box || Box->GetText().IsEmpty()) ? 0.0f : FCString::Atof(*Box->GetText().ToString()); };
@@ -6707,7 +6837,7 @@ void UAstroTelemetryWidget::UpdateTelemetryInfo()
 				break;
 			}
 		}
-		if (!bFoundTarget)
+		if (!bFoundTarget && OrbitalManagerRef->bUseSatelites == true)
 		{
 			for (const auto& Moon : OrbitalManagerRef->MajorMoonsList)
 			{
@@ -10836,7 +10966,12 @@ void UMapPickerWidget::SyncTime(bool bFromLocal)
 	int32 Y = InputYear ? FCString::Atoi(*InputYear->GetText().ToString()) : 2024;
 	int32 M = InputMonth ? FCString::Atoi(*InputMonth->GetText().ToString()) : 3;
 	int32 D = InputDay ? FCString::Atoi(*InputDay->GetText().ToString()) : 21;
-	Y = FMath::Clamp(Y, -13000, 17000);
+
+	AOrbitalManager* Manager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
+	const int32 MinAllowedYear = (Manager && Manager->bUseSatelites) ? -13000 : 1550;
+	const int32 MaxAllowedYear = (Manager && Manager->bUseSatelites) ? 17000 : 2649;
+
+	Y = FMath::Clamp(Y, MinAllowedYear, MaxAllowedYear);
 	M = FMath::Clamp(M, 1, 12);
 	int32 DaysInMonthArr[] = { 0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 	bool bIsLeapYear = (Y % 4 == 0 && (Y % 100 != 0 || Y % 400 == 0));
@@ -10966,7 +11101,11 @@ void UMapPickerWidget::OnSaveClicked()
 	int32 UH = InputUTCHour ? FCString::Atoi(*InputUTCHour->GetText().ToString()) : 10;
 	int32 UMin = InputUTCMinute ? FCString::Atoi(*InputUTCMinute->GetText().ToString()) : 0;
 	int32 USec = InputUTCSecond ? FCString::Atoi(*InputUTCSecond->GetText().ToString()) : 0;
-	Y = FMath::Clamp(Y, -13000, 17000);
+	//Y = FMath::Clamp(Y, -13000, 17000);
+	AOrbitalManager* RangeManager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
+	const int32 MinAllowedYear = (RangeManager && RangeManager->bUseSatelites) ? -13000 : 1550;
+	const int32 MaxAllowedYear = (RangeManager && RangeManager->bUseSatelites) ? 17000 : 2649;
+	Y = FMath::Clamp(Y, MinAllowedYear, MaxAllowedYear);
 	M = FMath::Clamp(M, 1, 12);
 	int32 DaysInMonthArr[] = { 0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 	bool bIsLeapYear = (Y % 4 == 0 && (Y % 100 != 0 || Y % 400 == 0));
@@ -11171,7 +11310,7 @@ TSharedRef<SWidget> UCreditsMenuWidget::RebuildWidget()
 	);
 	AddEntry(
 		AOrbitalManager::TrString(TEXT("Date Efemeride"), TEXT("Ephemeris Data")),
-		AOrbitalManager::TrString(TEXT("Nuclee SPICE si DE441 NASA JPL furnizate de NASA NAIF."), TEXT("NASA JPL DE441 and SPICE kernels provided by NASA NAIF.")),
+		AOrbitalManager::TrString(TEXT("Nuclee SPICE si DE441/DE440 NASA JPL furnizate de NASA NAIF."), TEXT("NASA JPL DE441/DE440 and SPICE kernels provided by NASA NAIF.")),
 		TEXT("https://naif.jpl.nasa.gov/")
 	);
 	AddEntry(

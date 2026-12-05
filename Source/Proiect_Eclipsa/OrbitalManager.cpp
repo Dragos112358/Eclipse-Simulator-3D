@@ -1404,7 +1404,15 @@ void AOrbitalManager::LoadAndParseDatabase()
 				NewEclipse.Year = FCString::Atoi(*DateParts[0]);
 				if (bIsNegativeYear) NewEclipse.Year = -NewEclipse.Year;
 
-				if (NewEclipse.Year < -13000 || NewEclipse.Year > 17000) continue;
+				//if (NewEclipse.Year < -13000 || NewEclipse.Year > 17000) continue;
+				if (bUseSatelites)
+				{
+					if (NewEclipse.Year < -13000 || NewEclipse.Year > 17000) continue;
+				}
+				else
+				{
+					if (NewEclipse.Year < 1550 || NewEclipse.Year > 2649) continue;
+				}
 
 				NewEclipse.Month = GetMonthFromStr(DateParts[1]);
 				NewEclipse.Day = FCString::Atoi(*DateParts[2]);
@@ -1496,6 +1504,14 @@ void AOrbitalManager::LoadAndParseDatabase()
 				NewEclipse.Year = (NewEclipse.Month > 2) ? (C - 4716) : (C - 4715);
 			}
 			// =================================================================
+			if (bUseSatelites)
+			{
+				if (NewEclipse.Year < -13000 || NewEclipse.Year > 17000) continue;
+			}
+			else
+			{
+				if (NewEclipse.Year < 1550 || NewEclipse.Year > 2649) continue;
+			}
 
 			for (int i = 0; i < 4; i++) NewEclipse.x[i] = FCString::Atod(*Parts[11 + i]);
 			for (int i = 0; i < 4; i++) NewEclipse.y[i] = FCString::Atod(*Parts[15 + i]);
@@ -1761,7 +1777,15 @@ void AOrbitalManager::LoadAndParseLunarDatabase()
 
 		int32 RawYear = FCString::Atoi(*DateParts[0]);
 		if (bIsNegativeYear) RawYear = -RawYear;
-		if (RawYear < -13000 || RawYear > 17000) continue;
+		//if (RawYear < -13000 || RawYear > 17000) continue;
+		if (bUseSatelites)
+		{
+			if (RawYear < -13000 || RawYear > 17000) continue;
+		}
+		else
+		{
+			if (RawYear < 1550 || RawYear > 2649) continue;
+		}
 
 		const int32 RawMonth = GetMonthFromStr(DateParts[1]);
 		const int32 RawDay = FCString::Atoi(*DateParts[2]);
@@ -1784,6 +1808,15 @@ void AOrbitalManager::LoadAndParseLunarDatabase()
 		NewEclipse.Year = FinalYear;
 		NewEclipse.Month = FinalMonth;
 		NewEclipse.Day = FinalDay;
+
+		if (bUseSatelites)
+		{
+			if (NewEclipse.Year < -13000 || NewEclipse.Year > 17000) continue;
+		}
+		else
+		{
+			if (NewEclipse.Year < 1550 || NewEclipse.Year > 2649) continue;
+		}
 		//NewEclipse.T0 = (float)FinalHour;
 		NewEclipse.T0 = JD_TT;
 
@@ -1873,14 +1906,24 @@ void AOrbitalManager::Tick(float DeltaTime)
 		double HourStep = ((double)DeltaTime * (double)TimeSpeed) / 3600.0;
 		double NextHour = HighResHour + HourStep;
 		// 2. VERIFICARE LIMITA SUPERIOARA (An 9999)
-		if (TimeSpeed > 0 && CurrentDate.Year >= 9999 && CurrentDate.Month >= 12 && CurrentDate.Day >= 31 && NextHour >= 23.999)
+		//if (TimeSpeed > 0 && CurrentDate.Year >= 9999 && CurrentDate.Month >= 12 && CurrentDate.Day >= 31 && NextHour >= 23.999)
+		if (TimeSpeed > 0 &&
+			CurrentDate.Year >= (bUseSatelites ? 17000 : 2649) &&
+			CurrentDate.Month >= 12 &&
+			CurrentDate.Day >= 31 &&
+			NextHour >= 23.999)
 		{
 			HighResHour = 23.999;
 			CurrentDate.Hour = 23.999f;
 			TimeSpeed = 0.0f; // Oprim simularea la "capatul timpului"
 		}
 		// 3. VERIFICARE LIMITA INFERIOARA (An 1)
-		else if (TimeSpeed < 0 && CurrentDate.Year <= 1 && CurrentDate.Month <= 1 && CurrentDate.Day <= 1 && NextHour <= 0.0)
+		//else if (TimeSpeed < 0 && CurrentDate.Year <= 1 && CurrentDate.Month <= 1 && CurrentDate.Day <= 1 && NextHour <= 0.0)
+		else if (TimeSpeed < 0 &&
+			CurrentDate.Year <= (bUseSatelites ? -13000 : 1550) &&
+			CurrentDate.Month <= 1 &&
+			CurrentDate.Day <= 1 &&
+			NextHour <= 0.0)
 		{
 			HighResHour = 0.0;
 			CurrentDate.Hour = 0.0f;
@@ -2198,7 +2241,12 @@ void AOrbitalManager::ToggleMoonTravel()
 //functie foarte utila, in care pot sa fac sarituri in timp, ma pot duce la orice zi si data vreau
 void AOrbitalManager::SetSimulationDateTime(int32 Day, int32 Month, int32 Year, float Hour)
 {
-	CurrentDate.Year = Year;
+	//CurrentDate.Year = Year;
+	CurrentDate.Year = FMath::Clamp(
+		Year,
+		bUseSatelites ? -13000 : 1550,
+		bUseSatelites ? 17000 : 2649
+	);
 	CurrentDate.Month = FMath::Clamp(Month, 1, 12);
 	int32 MaxDays = GetDaysInMonth(CurrentDate.Month, CurrentDate.Year);
 	CurrentDate.Day = FMath::Clamp(Day, 1, MaxDays);
@@ -2547,7 +2595,7 @@ void AOrbitalManager::ReceiveDataFromPython()
 							}
 						}
 						//urmatoarele 18 doubleuri sunt pentru cei 6 sateliti naturali
-						if (DoubleOffset >= 376)
+						if (DoubleOffset >= 376 && bUseSatelites == true)
 						{
 							MajorMoonsList.Empty();
 							TArray<double> MoonsRadiiKm = { 1821.6, 1560.8, 2634.1, 2410.3, 2574.7, 1353.4 };
@@ -2623,7 +2671,14 @@ void AOrbitalManager::ReceiveDataFromPython()
 									if (!MajorMoonsMeshes[i]->IsVisible()) MajorMoonsMeshes[i]->SetVisibility(true);
 								}
 							}
-						} 
+
+							UE_LOG(LogTemp, Warning,
+								TEXT("SATELITI ACTIVI! Io XYZ: %.3f, %.3f, %.3f"),
+								DoubleData[29],
+								DoubleData[30],
+								DoubleData[31]
+							);
+						}
 					}
 				}
 				bool CameraMap2 = false;
