@@ -7,12 +7,12 @@
 ### See the geometry of an eclipse — not just a shaded band on a map.
 
 A real-time **3D eclipse simulator** that renders the **umbra and penumbra as physical cones** sweeping across a geographically accurate Earth.
-Built with **Unreal Engine 5**, **Cesium World Terrain** and a **Python / Skyfield** backend driven by **JPL DE441** ephemerides.
+Built with **Unreal Engine 5**, **Cesium World Terrain** and a **Python / Skyfield** backend driven by **JPL DE440 or DE441**, depending on the selected backend edition.
 
 [![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5-black?logo=unrealengine)](https://www.unrealengine.com/)
 [![C++](https://img.shields.io/badge/C%2B%2B-frontend-00599C?logo=cplusplus&logoColor=white)](#-how-it-works)
 [![Python](https://img.shields.io/badge/Python-backend-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Skyfield](https://img.shields.io/badge/Skyfield-DE441-orange)](https://rhodesmill.org/skyfield/)
+[![Skyfield](https://img.shields.io/badge/Skyfield-DE440%20%2F%20DE441-orange)](https://rhodesmill.org/skyfield/)
 [![Cesium](https://img.shields.io/badge/Cesium-for%20Unreal-6CADDF)](https://cesium.com/)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows)](#-getting-started-build-from-source)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
@@ -59,7 +59,7 @@ Built with **Unreal Engine 5**, **Cesium World Terrain** and a **Python / Skyfie
 
 ## 📖 Contents
 
-[Why](#-why-this-project) · [Features](#-features) · [Gallery](#-gallery) · [Demos](#-demo-videos) · [Download](#-download) · [Controls](#-controls--first-run) · [Build from source](#-getting-started-build-from-source) · [Hardware](#-hardware--performance) · [How it works](#-how-it-works) · [How Cesium is used](#-how-cesium-is-used) · [Lunar limb](#-lunar-limb-a-neural-elevation-model) · [Eclipse types](#-eclipse-types) · [Case studies](#-case-studies) · [Validation](#-validation--accuracy) · [Comparison](#-comparison-with-other-tools) · [Limitations](#-limitations) · [FAQ](#-faq) · [Troubleshooting](#-troubleshooting) · [Roadmap](#-roadmap) · [Timeline](#-project-timeline) · [Contributing](#-contributing) · [Credits](#-credits--acknowledgements) · [Cite](#-how-to-cite) · [License](#-license)
+[Why](#-why-this-project) · [Features](#-features) · [Gallery](#-gallery) · [Demos](#-demo-videos) · [Download](#-download) · [Controls](#-controls--first-run) · [Build from source](#-getting-started-build-from-source) · [Backend editions](#-backend-flags-editions-and-packaging) · [Hardware](#-hardware--performance) · [How it works](#-how-it-works) · [How Cesium is used](#-how-cesium-is-used) · [Lunar limb](#-lunar-limb-a-neural-elevation-model) · [Eclipse types](#-eclipse-types) · [Case studies](#-case-studies) · [Validation](#-validation--accuracy) · [Comparison](#-comparison-with-other-tools) · [Limitations](#-limitations) · [FAQ](#-faq) · [Troubleshooting](#-troubleshooting) · [Roadmap](#-roadmap) · [Timeline](#-project-timeline) · [Contributing](#-contributing) · [Credits](#-credits--acknowledgements) · [Cite](#-how-to-cite) · [License](#-license)
 
 ---
 
@@ -71,7 +71,7 @@ If you look at the tools available to researchers, educators and eclipse chasers
 
 1. the real-time graphics of **Unreal Engine 5**,
 2. geospatial terrain and imagery from **Cesium** (Cesium World Terrain),
-3. the astronomical precision of the **JPL DE441** ephemerides.
+3. the astronomical precision of the **JPL DE440 / DE441** ephemerides.
 
 It started as my Bachelor's thesis, *"Real Shadow Cones Produced During the Central Solar Eclipse (Total Solar Eclipse and Annular Solar Eclipse)"*, at the **Faculty of Automatic Control and Computers, National University of Science and Technology Politehnica Bucharest**, and is now released as open source.
 
@@ -79,7 +79,7 @@ It started as my Bachelor's thesis, *"Real Shadow Cones Produced During the Cent
 
 ## 💡 From the 3D simulator to EclipseKit — the story behind the library
 
-The **3D Eclipse Simulator** was the project that started this line of work. What began as my Bachelor's thesis, *“Real Shadow Cones Produced During the Central Solar Eclipse (Total Solar Eclipse and Annular Solar Eclipse)”*, grew into a much larger application: a real-time 3D environment built with Unreal Engine 5, Cesium World Terrain and a Python/Skyfield astronomy backend powered by JPL DE441 ephemerides.
+The **3D Eclipse Simulator** was the project that started this line of work. What began as my Bachelor's thesis, *“Real Shadow Cones Produced During the Central Solar Eclipse (Total Solar Eclipse and Annular Solar Eclipse)”*, grew into a much larger application: a real-time 3D environment built with Unreal Engine 5, Cesium World Terrain and a Python/Skyfield astronomy backend powered by JPL DE440 / DE441 ephemerides, depending on the selected edition.
 
 Building the simulator meant working through the numerical side of eclipse prediction as well as the visualisation: computing Sun–Moon geometry, solving C1–C4 contact times, constructing umbra and penumbra cones, intersecting the shadow geometry with the WGS84 Earth model, handling time scales and historical dates, and connecting the results to an interactive application.
 
@@ -122,7 +122,7 @@ The two repositories therefore represent related but distinct parts of the same 
 - **City visibility lists** — for every eclipse, the **Details** view lists all cities from which any part of it is visible (total, annular or partial, down to a very small magnitude), with magnitude, offset and UTC time, sorted by magnitude and exportable as CSV/TXT. For the 12 Aug 2026 total eclipse it lists **2,341 cities in 73 countries**, of which only those inside the narrow path of totality see the eclipse as total.
 - **71,264 solar eclipses** and **72,272 lunar eclipses**  (13,000 BC → 17,000 AD) built on the John Irwin 2021 catalogue, with a searchable / filterable / sortable catalogue browser.
 - **Saros cycles** — from any catalogue entry, **View Saros Cycle** opens the series of eclipses related to it (a Saros repeats every ~18 years 11 days), so you can follow how the geometry evolves from one eclipse to the next.
-- **Beyond Earth–Moon**: planets and major moons (Galilean moons, Titan, Triton) tracked with the same DE441 ephemerides.
+- **Beyond Earth–Moon (Full Edition)**: planets and major moons (the Galilean moons, Titan and Triton) tracked with DE441 and the auxiliary satellite ephemerides. This feature is not included in Light or Compact.
 
 **Experience**
 - **Drone camera & free flight** — from orbit to street level in one continuous flight, with terrain streaming in as you go.
@@ -247,6 +247,10 @@ The following short clips show the simulator in motion. GIFs play directly on Gi
 
 Don't want to build from source? Grab a ready-to-run build:
 
+The **Full**, **Light** and **Compact** editions are all available as selectable versions on the **same Gumroad product page**. Open the link below and choose the edition you want from the **Versions** section before checkout:
+
+[**Choose Full, Light or Compact on Gumroad — 3D Eclipse Simulator**](https://gabyboncan.gumroad.com/l/txlkbg)
+
 | 🛒 Gumroad | 🎮 itch.io |
 |---|---|
 | [**Download on Gumroad**](https://gabyboncan.gumroad.com/l/txlkbg) | [**Download on itch.io**](https://dragosboncan.itch.io/3d-eclipse-simulator) |
@@ -318,7 +322,7 @@ Open the **Eclipse Catalog**, pick **Sun** or **Moon**, filter or sort, then cli
 - Unreal Engine 5 (developed with 5.7) and the Cesium for Unreal plugin v2.22.1 (installed from Fab, see step 4).
 - **Visual Studio** with the *Game development with C++* workload
 - **Python 3.13**
-- ~6 GB free disk space for the ephemerides (`de441.bsp` alone is 3.2 GB; the Jupiter, Saturn and Neptune satellite kernels add the rest)
+- For the **Full Edition**, allow ~6 GB for ephemerides (`de441.bsp` alone is about 3.2 GB; the Jupiter, Saturn and Neptune satellite kernels add the rest). Light and Compact use DE440 and do not require the auxiliary satellite kernels.
 - A free **Cesium ion** access token (the app asks for it on first run)
 
 
@@ -362,7 +366,7 @@ python3 Download_Ephemerides/Downloader.py
 ```
 (On Windows you can also use `py` instead of `python` or `python3`.)
 
-The script downloads:
+The downloader prepares the **Full Edition** ephemeris set:
 
 | File | Content |
 |---|---|
@@ -372,7 +376,9 @@ The script downloads:
 | `nep097.bsp` | Neptune and Triton |
 | Moon texture | High-quality lunar surface texture |
 
-> ⏳ In total this is roughly **5–6 GB** and can take **up to an hour**, depending on your machine and connection.
+> ⏳ The Full Edition data set is roughly **5–6 GB** and can take **up to an hour**, depending on your machine and connection.
+
+For **Light** and **Compact**, the backend does not need `jup365.bsp`, `sat441.bsp` or `nep097.bsp`. With `bUseSatelites = False`, `Server.py` selects `de440.bsp` and downloads it through Skyfield if it is not already present. The Full Edition uses `bUseSatelites = True`, `de441.bsp` and all three auxiliary satellite kernels.
 
 **4. Install the Cesium for Unreal plugin**
 
@@ -403,7 +409,7 @@ verify the plugin under `Edit → Plugins → Geospatial → Cesium for Unreal`.
 
 ### 🐍 Backend server
 
-The Python backend source lives in [`Server/`](Server). `Content/Encoder/` is the folder the backend runs from: it holds the packaged `Server.exe` (built with PyInstaller), the `_internal` runtime from step 2 and the backend's data files. **`Content/Encoder/Server.py` is the same script as `Server/Server.py`.**
+The Python backend source lives in [`Server/`](Server). `Content/Encoder/` is the folder the backend runs from: it holds the packaged `Server.exe` (built with PyInstaller), the matching `_internal` runtime and the backend's data files. **`Content/Encoder/Server.py` should match `Server/Server.py`** when you also keep the Python source there for standalone execution. The PyInstaller `dist/Server/` output contains `Server.exe` and `_internal/`; it does not provide a separate `Server.py` source file.
 
 ```bash
 pip install -r Server/requirements.txt
@@ -417,6 +423,68 @@ python3 Server.py
 ```
 (On Windows you can also use `py` instead of `python` or `python3`.)
 
+### ⚙️ Backend flags, editions and packaging
+
+The backend has two independent Boolean switches near the top of `Server.py`. Set them **before building the PyInstaller executable**. Their names are used exactly as written in the source: `bUseSatelites` and `bUseModel`.
+
+#### `bUseSatelites` — ephemeris range and planetary natural satellites
+
+| Value | Backend behaviour | Supported simulation range |
+|---|---|---|
+| `True` | Loads JPL **DE441** and the auxiliary SPK files for Jupiter's Galilean moons (`jup365.bsp`), Saturn's Titan (`sat441.bsp`) and Neptune's Triton (`nep097.bsp`). | **13,000 BC – 17,000 AD** |
+| `False` | Loads JPL **DE440** and skips the auxiliary planetary-satellite SPK files. The planets themselves are still available; their natural satellites listed above are not. | **1550 – 2650** |
+
+#### `bUseModel` — neural lunar-limb correction
+
+| Value | Backend behaviour |
+|---|---|
+| `True` | Imports `torch` and `torch.nn`, loads `lunar_altitude_contact_bands_fp16_finetuned.pt`, and applies the neural lunar topography correction. The report can include corrected contacts **C1L–C4L**, **MAXL** and the lunar-limb-corrected totality duration, in addition to the geometric results. |
+| `False` | Does not import PyTorch at runtime and does not load or require the `.pt` model file. Lunar-limb correction is disabled. Geometric contacts **C1–C4**, eclipse bands and the other astronomical calculations remain available. |
+
+#### Release editions
+
+All three editions below are selectable on the same Gumroad listing: [**3D Eclipse Simulator — choose your edition (Full / Light / Compact)**](https://gabyboncan.gumroad.com/l/txlkbg). On the product page, select the desired version in the **Versions** section; the editions do not have separate product URLs.
+
+The three downloadable editions use the following exact flag combinations:
+
+| Edition | ZIP size | `bUseSatelites` | `bUseModel` | Ephemeris / date range | Included capabilities |
+|---|---:|:---:|:---:|---|---|
+| **Full** | ~5.3 GB | `True` | `True` | DE441 · 13,000 BC–17,000 AD | All simulator features, planetary natural satellites (Galilean moons, Titan and Triton), 3D eclipse bands, geometric C1–C4 and neural lunar-limb corrections (C1L–C4L, MAXL and corrected duration). |
+| **Light** | 893 MB | `False` | `True` | DE440 · 1550–2650 | Keeps the lunar neural model and limb-corrected contacts/duration, as well as 3D eclipse bands and geometric C1–C4. Does not include the planetary natural satellites. |
+| **Compact** | 644 MB | `False` | `False` | DE440 · 1550–2650 | 3D eclipse bands and geometric C1–C4, with the other non-limb astronomical calculations. Does not include planetary natural satellites, PyTorch or the lunar neural model; no C1L–C4L / MAXL corrections are produced. |
+
+The ZIP sizes are approximate release-package sizes and may vary slightly between builds.
+
+#### Build the backend with PyInstaller
+
+Run the commands below in PowerShell from the directory containing the release `Server.py`, with the project's `.venv` activated and the backend requirements installed. Set the two flags in `Server.py` to match the edition **before** running the build.
+
+**Compact Edition** (`bUseSatelites = False`, `bUseModel = False`):
+
+```powershell
+pyinstaller --noconfirm --clean --onedir --name "Server" --exclude-module torch Server.py
+```
+
+`--exclude-module torch` is important for Compact: PyInstaller analyses imports statically, so the guarded `import torch` can otherwise still cause PyTorch and its dependencies to be collected even when `bUseModel` is `False`. The exclusion tells PyInstaller to ignore the `torch` package (including its submodules such as `torch.nn`); see the [PyInstaller usage documentation](https://pyinstaller.org/en/stable/usage.html). Do not include `lunar_altitude_contact_bands_fp16_finetuned.pt` in the Compact package.
+
+**Full or Light Edition** (`bUseModel = True`; set `bUseSatelites = True` for Full or `False` for Light):
+
+```powershell
+pyinstaller --noconfirm --clean --onedir --name "Server" Server.py
+```
+
+Do **not** use `--exclude-module torch` for Full or Light, because those editions need PyTorch for the lunar-limb model. Include `lunar_altitude_contact_bands_fp16_finetuned.pt` in `Content/Encoder/` for both editions.
+
+#### Install the newly built server into the Unreal project
+
+1. PyInstaller creates the one-folder build in `dist/Server/` (relative to the build directory). The folder contains the matching `Server.exe` and `_internal/` runtime.
+2. Copy **both** `dist/Server/Server.exe` and the complete `dist/Server/_internal/` directory into `Content/Encoder/`, replacing the previous backend build. Keep the executable and its matching `_internal/` together.
+3. Copy the updated source `Server.py` from `Server/Server.py` to `Content/Encoder/Server.py` only if you also use the standalone Python launch instructions above. The PyInstaller executable does not need a separate `.py` file at runtime.
+4. Keep `CountryPoints.csv` in `Content/Encoder/` for the catalogue **Details** city list. Keep `lunar_altitude_contact_bands_fp16_finetuned.pt` there for Full and Light only; omit it from Compact.
+5. Keep the ephemeris data appropriate for the edition: Full uses `de441.bsp` plus `jup365.bsp`, `sat441.bsp` and `nep097.bsp`; Light and Compact use `de440.bsp` and do not need those three satellite kernels. `finals2000A.all` is used by all editions. If a required ephemeris file is absent, the backend's Skyfield loader downloads it at startup.
+
+> **Important:** `--onedir` produces a matched executable/runtime pair. Do not copy only `Server.exe` or mix its `_internal` with files from a different PyInstaller build. If the Encoder tools from the separate Encoder runtime also use `Content/Encoder/_internal`, back up that folder first and test both the backend and the Encoder/video features after replacing it.
+
 ### 📂 Repository layout
 
 | Path | Contents |
@@ -428,7 +496,7 @@ python3 Server.py
 | `Download_Ephemerides/` | Script that fetches DE441 and other ephemerides for Jupiter, Saturn, Neptune and the Moon texture |
 | `Proiect_Eclipsa.uproject` | Unreal Engine project file |
 | `validation/` | Besselian-elements script, comparison data and the validation method (see [Validation](#-validation--accuracy)) |
-| `Content/Encoder/` | Working folder of the backend: packaged `Server.exe`, `_internal` runtime, data files, lunar limb model weights (67 MB, fp16) and `CountryPoints.csv` (city list used by the catalogue **Details** view)|
+| `Content/Encoder/` | Working folder of the backend: packaged `Server.exe`, its matching `_internal` runtime, required ephemeris/data files, optional lunar-limb model weights (67 MB, fp16; Full/Light only) and `CountryPoints.csv` (city list used by the catalogue **Details** view) |
 | `Lunar_AI/` | Training, evaluation and export code for the lunar limb elevation model (see [Lunar limb](#-lunar-limb-a-neural-elevation-model)) |
 | `docs/` | Images and third-party licences (`docs/THIRD_PARTY.md`) |
 | `LICENSE`, `NOTICE` | Apache 2.0 licence and notices |
@@ -443,7 +511,7 @@ python3 Server.py
 ```
 ┌──────────────────────────────┐   :5000  UDP · 80 B request / frame      ┌─────────────────────────────────┐
 │  Unreal Engine 5  (frontend) │ ───────────────────────────────────────▶ │  Python  (computational backend) │
-│  Rendering · UI · Cesium     │                                          │  Skyfield · DE441 · GeoPy        │
+│  Rendering · UI · Cesium     │                                          │  Skyfield · DE440/DE441 · GeoPy   │
 │  Drone camera · VFX · HUD    │ ◀─────────────────────────────────────── │  Multithreaded                   │
 │                              │   :5001  UDP · 4,056 B response / frame  │                                  │
 │                              │                                          │                                  │
@@ -471,14 +539,14 @@ python3 Server.py
 | # | Stage | What happens |
 |---|---|---|
 | 1 | **Time synchronization** | `finals2000A.all` provides Earth Orientation Parameters for ΔT and Earth's rotational irregularities, shared by the Python backend and the C++ frontend. |
-| 2 | **Ephemerides** | JPL **DE441** is loaded through Skyfield; objects are instantiated for the Sun, Moon, Earth and the barycenters of the other planets. |
+| 2 | **Ephemerides** | Skyfield loads JPL **DE441** when `bUseSatelites=True` or **DE440** when it is `False`; the Sun, Moon, Earth and planetary barycenters are instantiated. |
 | 3 | **Shadow vector** | The cone axis `z_dir` is derived from the apparent Sun/Moon coordinates after transforming them into **ITRS** (Earth-fixed), so the shadow can be projected on the *rotating* Earth. |
 | 4 | **Intersection modeling** | Given the axis and the umbra/penumbra angular radii, a **quadratic equation** gives the entry and exit points of the cone on the **WGS84 ellipsoid**. |
 | 5 | **Contact times** | C1–C4 are found by iterative root-finding on the secondary thread. |
 | 6 | **Path & band width** | The cone axis is intersected with the WGS84 ellipsoid at 100 time steps; the band width at each point comes from projecting the umbra cross-section onto the tangent plane, using the shadow's ground velocity and the Sun's altitude. |
-| 7 | **Lunar-limb correction** | For each contact: libration (l, b) and axis angle → selenographic point on the limb → neural elevation → corrected Moon radius → contact time re-solved by bisection. Also yields the corrected maximum (MAXL) and totality duration. |
+| 7 | **Lunar-limb correction (optional)** | When `bUseModel=True`: libration (l, b) and axis angle → selenographic point on the limb → neural elevation → corrected Moon radius → contact time re-solved by bisection. Also yields MAXL and the corrected totality duration. When `False`, this stage is skipped. |
 | 8 | **City visibility** | For the catalogue **Details** view: all cities in `CountryPoints.csv` are evaluated in a vectorized pass over a coarse time grid, then refined to sub-second with a ternary search (magnitude, offset, UTC time, total/annular flag). |
-| 9 | **Reports** | Contact table with both geometric (C1–C4) and limb-corrected (C1L–C4L, MAXL) rows, plus sunrise/sunset, Sun's constellation and visible planets. |
+| 9 | **Reports** | Geometric C1–C4 contacts are always available. Limb-corrected C1L–C4L / MAXL rows and the corrected duration are included only when `bUseModel=True`, plus sunrise/sunset, the Sun's constellation and visible planets. |
 
 ### Fixed-layout binary packets
 
@@ -526,6 +594,8 @@ A fixed binary layout (instead of JSON) lets Unreal read every field directly by
 
 ### 🌙 Lunar limb: a neural elevation model
 
+This feature is included in the **Full** and **Light** editions. The **Compact** edition sets `bUseModel=False`, so it does not load the neural model or calculate limb-corrected contacts; its geometric C1–C4 calculations remain available.
+
 The apparent edge of the Moon is not a perfect circle: mountains and craters along the limb shift
 the contact times C1–C4 and produce the Baily's beads seen at totality. To model this, I trained a
 **neural network that maps selenographic coordinates (longitude, latitude) to surface elevation**,
@@ -537,7 +607,7 @@ Cylindrical projection with elevations relative to the 1,737.4 km lunar referenc
 network compresses the region that matters into a **67 MB** model that can be queried in
 real time, at any point, with no tiling or loading.
 
-**Model and code in this repository.** The trained weights (67 MB, fp16) are in `Content/Encoder/lunar_altitude_contact_bands_fp16_finetuned.pt`. They are loaded once, when the backend starts, by `load()` in `Server.py` (`torch.load`, CPU), and the network is converted to fp32 for inference. The training script is in `Lunar_AI`; the LDEM source file is available from the USGS link in [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md).
+**Model and code in this repository.** For Full and Light builds, the trained weights (67 MB, fp16) are placed in `Content/Encoder/lunar_altitude_contact_bands_fp16_finetuned.pt`. They are loaded once, when the backend starts, by `load()` in `Server.py` (`torch.load`, CPU), and the network is converted to fp32 for inference. The Compact build does not include this file or PyTorch. The training script is in `Lunar_AI`; the LDEM source file is available from the USGS link in [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md).
 
 
 **Architecture**
@@ -627,7 +697,7 @@ Every entry has **View** (jump to the event in 3D), **View Saros Cycle** and **D
 | **10 Oct 13,000 BC** | Canada | 58.262° N, 136.364° W | 18:55 UTC — lower edge of the range; calendar-reconciliation stress test |
 | **25 Jul 16,995 AD** | South Hamilton, Australia | 32.934° S, 151.736° E | 14:30:53 UTC — upper edge of the range |
 
-The same pipeline (DE441 propagation, cone–ellipsoid intersection, ΔT as described above) is used across the **entire** 30-millennium range; only the ΔT source changes with the era.
+The Full Edition uses the DE441 pipeline (cone–ellipsoid intersection and ΔT handling) across the **entire** 30-millennium range. Light and Compact use DE440 and are configured for 1550–2650.
 
 ---
 
@@ -674,11 +744,11 @@ Documented, quantifiable limitations — not open questions:
 
 - **ΔT extrapolation.** The Espenak & Meeus model is an empirical fit to the past few millennia. Near 13,000 BC or 17,000 AD it is an extrapolation, and the real uncertainty in Earth's rotation is measured in **hours**. Results there are *geometrically consistent*, but not validated to the ~1 second precision of the 2026/2027 cases.
 - **Validation range.** Independent validation against Jubier covers 1990–2040 only; see [Validation](#-validation--accuracy).
-- **Ephemeris range.** DE441 comfortably covers the whole span, but its own integration uncertainty grows modestly toward both ends.
+- **Ephemeris range.** DE441 in Full comfortably covers the 30-millennium span, but its own integration uncertainty grows modestly toward both ends. Light and Compact use DE440 and are limited to 1550–2650.
 - **Limb model coverage.** The elevation model covers only two ±10° longitude bands around ±90° selenographic longitude; a contact that falls outside them (extreme libration) is outside the trained domain.
 - **Lunar eclipses.** The catalogue, 3D view and city visibility are supported, but the city list uses one global umbral magnitude per eclipse and a "Moon above the horizon" test; there are no per-city lunar contact times.
-- **Date range.** The server ignores requests outside 13,000 BC – 17,000 AD.
-- **Network.** The astronomical backend (Skyfield + DE441) runs fully offline once the
+- **Date range.** Full supports 13,000 BC – 17,000 AD. Light and Compact support 1550–2650; the server ignores requests outside the selected edition's range.
+- **Network.** The astronomical backend (Skyfield + DE440 or DE441, with the required data already present) runs fully offline once the
   ephemerides are downloaded, and can be used standalone. The full 3D application,
   however, needs an internet connection: Cesium terrain and imagery tiles are streamed
   live from Cesium ion, and location names are resolved through Nominatim (with a
@@ -762,11 +832,13 @@ Only if you use a security suite that filters loopback traffic, allow UDP 5000�
 <details>
 <summary><b>The app or server fails to start: <code>_internal</code> folder missing</b></summary>
 
-`Content/Encoder/_internal` is not part of the git repository. It comes from the release archive
-`Eclipse-Simulator-Encoder-win64.zip` (see **step 2** of the installation). Download it from
-[Releases](https://github.com/Dragos112358/Eclipse-Simulator-3D/releases), unzip it **into the repository
-root**, and make sure the path `Content/Encoder/_internal` exists. Without it the encoder/video features and
-the standalone `Server.py` cannot run.
+`Content/Encoder/_internal` is not part of the git repository. The Encoder/video runtime comes from the
+release archive `Eclipse-Simulator-Encoder-win64.zip` (see **step 2** of the installation). The packaged
+`Server.exe` must also have the `_internal` directory generated by the **same PyInstaller build** beside it
+(see *Install the newly built server into the Unreal project* above). Do not mix runtime files from different
+PyInstaller builds. Back up the existing folder before replacing it, then test both the backend and the
+Encoder/video features. When running `Server.py` directly with an installed Python interpreter, install
+`Server/requirements.txt`; the PyInstaller `_internal` directory is not used by that interpreter.
 </details>
 
 <details>
@@ -790,6 +862,7 @@ and `nep097.bsp` are all present and that you have enough free disk space. An in
 - [x] Lunar limb (topographic profile) modeling
 - [x] Shadow cones for solar and lunar eclipses
 - [x] Bookmark system to save different places and times
+- [x] Versions with reduced size for better user experience
 - [ ] Optimal route planning for eclipse chasers ([#7](https://github.com/Dragos112358/Eclipse-Simulator-3D/issues/7))
 - [ ] VR planetarium mode (OpenXR) ([#5](https://github.com/Dragos112358/Eclipse-Simulator-3D/issues/5))
 - [ ] Planetarium integration
@@ -815,6 +888,7 @@ and `nep097.bsp` are all present and that you have enough free disk space. An in
 | **Jul 2026** | Bachelor's thesis completed |
 | **12 Aug 2026** | Total eclipse over Iceland & Spain — validated using 3D Eclipse Simulator |
 | **16 Oct 2026** | Open-source release |
+| **5 Dec 2026** | Launching 2 smaller versions for this application | 
 | **2 Aug 2027** | Next total eclipse — Luxor, 6 min 20 s |
 
 ---
@@ -842,7 +916,7 @@ Bug reports, ideas and pull requests are welcome. Please read [`CONTRIBUTING.md`
 | [**Unreal Engine 5**](https://www.unrealengine.com/) — Epic Games | Real-time rendering engine |
 | [**Cesium for Unreal**](https://cesium.com/) | Cesium World Terrain 3D globe and terrain |
 | [**Skyfield**](https://rhodesmill.org/skyfield/) — Brandon Rhodes | Astronomical calculations |
-| [**NASA JPL DE441**](https://naif.jpl.nasa.gov/) and SPICE kernels — NASA NAIF | Planetary and lunar ephemerides |
+| [**NASA JPL DE440 / DE441**](https://naif.jpl.nasa.gov/) and SPICE kernels — NASA NAIF | Planetary and lunar ephemerides |
 | **JPL satellite kernels** `jup365.bsp`, `sat441.bsp`, `nep097.bsp` — NASA NAIF | Jupiter, Saturn and Neptune moon systems |
 | [**John Irwin**](http://www.jir1667.plus.com/eclipse/eclipsecats3/index.html) | *Thirty Millennium Catalog of Solar and Lunar Eclipses* (13,000 BC – 17,000 AD), 3rd ed., 2021 |
 | [**IERS**](https://www.iers.org/IERS/EN/DataProducts/EarthOrientationData/eop.html) | `finals2000A.all` Earth rotation data |
