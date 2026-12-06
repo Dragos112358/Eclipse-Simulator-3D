@@ -224,7 +224,7 @@ The following short clips show the simulator in motion. GIFs play directly on Gi
   <tr>
     <td colspan="2" align="center">
       <h3>3D Eclipse Simulator — Compact Edition Installation Guide</h3>
-      <a href="https://www.youtube.com/watch?v=VGcAgWEzeUg">
+      <a href="https://www.youtube.com/watch?v=M1LGDsWnv-g">
         <img
           src="https://img.youtube.com/vi/VGcAgWEzeUg/hqdefault.jpg"
           alt="3D Eclipse Simulator Compact Edition installation tutorial"
@@ -270,7 +270,7 @@ The **Full**, **Light** and **Compact** editions are all available as selectable
 
 [**Choose Full, Light or Compact on Gumroad — 3D Eclipse Simulator**](https://gabyboncan.gumroad.com/l/txlkbg)
 
-🎬 [Watch the 4-minute Compact Edition installation guide](https://www.youtube.com/watch?v=VGcAgWEzeUg)
+🎬 [Watch the 4-minute Compact Edition installation guide](https://www.youtube.com/watch?v=M1LGDsWnv-g)
 
 | 🛒 Gumroad | 🎮 itch.io |
 |---|---|
