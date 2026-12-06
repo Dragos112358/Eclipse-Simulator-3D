@@ -220,6 +220,25 @@ The following short clips show the simulator in motion. GIFs play directly on Gi
       <p><sub>A detailed walkthrough of the simulator's features and scientific capabilities.</sub></p>
     </td>
   </tr>
+
+  <tr>
+    <td colspan="2" align="center">
+      <h3>3D Eclipse Simulator — Compact Edition Installation Guide</h3>
+      <a href="https://www.youtube.com/watch?v=VGcAgWEzeUg">
+        <img
+          src="https://img.youtube.com/vi/VGcAgWEzeUg/hqdefault.jpg"
+          alt="3D Eclipse Simulator Compact Edition installation tutorial"
+          width="65%">
+      </a>
+      <p>
+        <sub>
+          A 4-minute step-by-step tutorial showing how to download
+          the Compact Edition from Gumroad, extract the application,
+          configure a Cesium ion access token and launch the simulator.
+        </sub>
+      </p>
+    </td>
+  </tr>
 </table>
 
 
@@ -250,6 +269,8 @@ Don't want to build from source? Grab a ready-to-run build:
 The **Full**, **Light** and **Compact** editions are all available as selectable versions on the **same Gumroad product page**. Open the link below and choose the edition you want from the **Versions** section before checkout:
 
 [**Choose Full, Light or Compact on Gumroad — 3D Eclipse Simulator**](https://gabyboncan.gumroad.com/l/txlkbg)
+
+🎬 [Watch the 4-minute Compact Edition installation guide](https://www.youtube.com/watch?v=VGcAgWEzeUg)
 
 | 🛒 Gumroad | 🎮 itch.io |
 |---|---|
