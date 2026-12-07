@@ -226,7 +226,7 @@ The following short clips show the simulator in motion. GIFs play directly on Gi
       <h3>3D Eclipse Simulator — Compact Edition Installation Guide</h3>
       <a href="https://www.youtube.com/watch?v=M1LGDsWnv-g">
         <img
-          src="https://img.youtube.com/vi/VGcAgWEzeUg/hqdefault.jpg"
+          src="https://img.youtube.com/vi/M1LGDsWnv-g/maxresdefault.jpg"
           alt="3D Eclipse Simulator Compact Edition installation tutorial"
           width="65%">
       </a>
