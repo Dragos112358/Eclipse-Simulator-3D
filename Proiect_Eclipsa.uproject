@@ -48,6 +48,10 @@
 		{
 			"Name": "NNERuntimeORT",
 			"Enabled": false
+		},
+		{
+			"Name": "PixelStreaming2",
+			"Enabled": true
 		}
 	]
 }
