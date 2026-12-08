@@ -9,6 +9,7 @@ class PROIECT_ECLIPSA_API ADroneHUD : public AHUD
 public:
 	ADroneHUD();
 	virtual void DrawHUD() override;
+	bool IsHUDVisibleForTouchControls() const;
 	void DrawThickLine(UCanvas* Canvas, float X1, float Y1, float X2, float Y2, float Thickness, FLinearColor Color);
 	bool bDrawTelemetry = true; //bool care imi spune daca desenez hud-ul sau nu
 	UPROPERTY() class UVideoExportMenuWidget* VideoExportMenuWidget;

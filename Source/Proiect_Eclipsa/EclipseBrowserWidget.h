@@ -947,6 +947,16 @@ public:
 	float GCurrentMasterVolume = 100.0f;
 	UPROPERTY() class UButton* OpenCreditsButton;
 	UFUNCTION() void OnOpenCreditsClicked();
+
+	//pentru sliderul de alegere dimensiuni pentru controller
+	UPROPERTY(Transient)
+	TObjectPtr<USlider> JoystickSizeSlider = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> JoystickSizeValueText = nullptr;
+
+	UFUNCTION()
+	void OnJoystickSizeChanged(float Value);
 private:
 	void LoadCurrentSettings();
 };

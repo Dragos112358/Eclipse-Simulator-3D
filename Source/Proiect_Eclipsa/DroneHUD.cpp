@@ -54,6 +54,23 @@ void ADroneHUD::BeginPlay()
 	}
 }
 
+bool ADroneHUD::IsHUDVisibleForTouchControls() const
+{
+	bool bHideHUD = false;
+
+	if (GConfig)
+	{
+		GConfig->GetBool(
+			TEXT("SetariCustom"),
+			TEXT("AscundeHUD"),
+			bHideHUD,
+			GGameUserSettingsIni
+		);
+	}
+
+	return bShowHUD && bDrawTelemetry && !bHideHUD;
+}
+
 //functie de desenat linii, folosita pentru a desena grile azimutale si ecuatoriale (o mica functionalitate pe care am vazut-o la Stellarium)
 void ADroneHUD::DrawThickLine(UCanvas* InCanvas, float X1, float Y1, float X2, float Y2, float Thickness, FLinearColor Color)
 {
@@ -83,6 +100,7 @@ void ADroneHUD::DrawHUD()
 	{
 		GConfig->GetBool(TEXT("SetariCustom"), TEXT("AscundeHUD"), bHideHUD, GGameUserSettingsIni);
 	}
+	if (bHideHUD) return;
 	bool bUseImperial = false;
 	//buseimperial este pentru a vedea ce unitate de masura folosesc (km sau mile)
 	if (GConfig)
@@ -138,7 +156,7 @@ void ADroneHUD::DrawHUD()
 	}
 
 	float UI = FMath::Min(ScaleX, ScaleY) * DPIScale;
-	CachedUI = UI/DPIScale;
+	CachedUI = UI / DPIScale;
 	auto S = [&](float Val) { return Val * UI; };
 
 
@@ -154,7 +172,8 @@ void ADroneHUD::DrawHUD()
 		float PanelX = S(20.0f);           // Marginea din stanga
 		float PanelY = S(135.0f);           // Marginea de sus
 		float PanelWidth = S(460.0f);      // Latimea chenarului
-		float PanelHeight = S(920.0f);     // Inaltimea chenarului (o poti ajusta)
+		//float PanelHeight = S(920.0f);     // Inaltimea chenarului (o poti ajusta)
+		float PanelHeight = S(700.0f);
 		float PaddingX = S(20.0f);         // Marginea interioara stanga a textului
 		float LineHeight = S(36.0f);       // Spatierea verticala intre randuri
 
@@ -177,13 +196,13 @@ void ADroneHUD::DrawHUD()
 		// -------------------------------------------------------------------------
 		// SECTIUNEA 1: SISTEM SI ZBOR
 		// -------------------------------------------------------------------------
-		FString TextSistem = AOrbitalManager::TrString(
+		/*FString TextSistem = AOrbitalManager::TrString(
 			TEXT("SISTEM & NAVIGATIE"),
 			TEXT("SYSTEM & NAVIGATION")
 		);
 
 		DrawTextWithShadow(TextSistem, CategoryColor, X_Pos, Y_Pos, S(2.5f));
-		Y_Pos += LineHeight + S(15.0f);
+		Y_Pos += LineHeight + S(15.0f);*/
 		float DeltaTime = GetWorld()->GetDeltaSeconds();
 		int32 CurrentFPS = (DeltaTime > 0.0f) ? FMath::RoundToInt(1.0f / DeltaTime) : 0;
 		FLinearColor FPSColor = (CurrentFPS < 30) ? TextDanger : ((CurrentFPS < 60) ? TextWarning : TextGreen);
@@ -211,9 +230,9 @@ void ADroneHUD::DrawHUD()
 		DrawTextWithShadow(TextViteza, TextStandard, X_Pos, Y_Pos, S(1.8f));
 		Y_Pos += LineHeight;
 
-		FString TextPutere = AOrbitalManager::TrString(FString::Printf(TEXT("PUTERE MOTOR: %.0f"), Drona->Acceleration), FString::Printf(TEXT("ENGINE POWER: %.0f"), Drona->Acceleration));
+		/*FString TextPutere = AOrbitalManager::TrString(FString::Printf(TEXT("PUTERE MOTOR: %.0f"), Drona->Acceleration), FString::Printf(TEXT("ENGINE POWER: %.0f"), Drona->Acceleration));
 		DrawTextWithShadow(TextPutere, TextStandard, X_Pos, Y_Pos, S(1.8f));
-		Y_Pos += LineHeight;
+		Y_Pos += LineHeight;*/
 
 		float CurrentFOVValue = (PC101 && PC101->PlayerCameraManager) ? PC101->PlayerCameraManager->GetFOVAngle() : 90.0f;
 		FString TextFOV = AOrbitalManager::TrString(FString::Printf(TEXT("UNGHI VIZUALIZARE: %.2f\u00B0"), CurrentFOVValue), FString::Printf(TEXT("FOV: %.2f\u00B0"), CurrentFOVValue));
@@ -231,13 +250,13 @@ void ADroneHUD::DrawHUD()
 		// -------------------------------------------------------------------------
 		// SECTIUNEA 2: DATE GEOGRAFICE
 		// -------------------------------------------------------------------------
-		FString TextSistem2 = AOrbitalManager::TrString(
+		/*FString TextSistem2 = AOrbitalManager::TrString(
 			TEXT("DATE GEOGRAFICE"),
 			TEXT("GEOGRAPHIC DATA")
 		);
 
 		DrawTextWithShadow(TextSistem2, CategoryColor, X_Pos, Y_Pos, 2.5f);
-		Y_Pos += LineHeight + S(10.0f);
+		Y_Pos += LineHeight + S(10.0f);*/
 
 		ACesiumGeoreference* GeoRef = ACesiumGeoreference::GetDefaultGeoreference(GetWorld());
 		double Latitudine = 0, Longitudine = 0, AltitudineMSL = 0;
@@ -321,8 +340,8 @@ void ADroneHUD::DrawHUD()
 		// -------------------------------------------------------------------------
 		if (OrbManager)
 		{
-			DrawTextWithShadow(AOrbitalManager::TrString(TEXT("TELEMETRIE ASTRONOMICA"), TEXT("ASTRONOMICAL TELEMETRY")), CategoryColor, X_Pos, Y_Pos, S(2.5f));
-			Y_Pos += S(LineHeight + 10.0f);
+			/*DrawTextWithShadow(AOrbitalManager::TrString(TEXT("TELEMETRIE ASTRONOMICA"), TEXT("ASTRONOMICAL TELEMETRY")), CategoryColor, X_Pos, Y_Pos, S(2.5f));
+			Y_Pos += S(LineHeight + 10.0f);*/
 
 			double SunDist = bUseImperial ? (OrbManager->CurrentSunDistanceKm / 1000000.0) * 0.621371 : (OrbManager->CurrentSunDistanceKm / 1000000.0);
 			double MoonDist = bUseImperial ? OrbManager->CurrentMoonDistanceKm * 0.621371 : OrbManager->CurrentMoonDistanceKm;
@@ -343,7 +362,7 @@ void ADroneHUD::DrawHUD()
 			Y_Pos += LineHeight;
 
 			float Coverage = OrbManager->SunCoverage;
-			
+
 			// SOLUȚIA SUPREMĂ: Dacă toate cele 5 raze sunt blocate, Soarele e complet invizibil.
 			// Astfel, acoperirea eclipsei văzută de cameră este 0, indiferent unde ești în Univers.
 			if (bHasSunData2 && HitCount2 == 5)
@@ -417,7 +436,7 @@ void ADroneHUD::DrawHUD()
 		/*Am ales sa desenez busola procedural in c++, in loc sa import o imagine, deoarece nu am gasit pe internet exact ceea ce cautam si voiam sa arate cat mai bine
 		De asemenea, imi doream sa pot roti dinamic unghiurile, iar sa rotesc poza efectiv ar fi condus la artefacte vizuale*/
 		float CompassRadius = S(70.0f);
-		float CenterX = Canvas->ClipX - CompassRadius - S(50.0f); 
+		float CenterX = Canvas->ClipX - CompassRadius - S(50.0f);
 		float CenterY = CompassRadius + S(50.0f);
 		FLinearColor CompassColor = FLinearColor::White;
 		int32 Segments = 36;
@@ -436,7 +455,7 @@ void ADroneHUD::DrawHUD()
 		float MyYaw = Drona->GetActorRotation().Yaw;
 		struct FCardinalPoint { FString Text; float Angle; FLinearColor Col; };
 		TArray<FCardinalPoint> Points;
-		Points.Add({ "N", 0.0f, FLinearColor::Red });    
+		Points.Add({ "N", 0.0f, FLinearColor::Red });
 		Points.Add({ "E", 90.0f, FLinearColor::White });
 		Points.Add({ "S", 180.0f, FLinearColor::White });
 		FString WestLetter = AOrbitalManager::TrString(TEXT("V"), TEXT("W")); //vest sau west in functie de limba
@@ -446,7 +465,7 @@ void ADroneHUD::DrawHUD()
 			float ScreenAngleDeg = Pt.Angle - MyYaw + 180.0f;
 			float Rad = FMath::DegreesToRadians(ScreenAngleDeg);
 			float TextRadius = CompassRadius - S(15.0f);
-			float TX = CenterX + TextRadius * FMath::Cos(Rad) - 5.0f; 
+			float TX = CenterX + TextRadius * FMath::Cos(Rad) - 5.0f;
 			float TY = CenterY + TextRadius * FMath::Sin(Rad) - 10.0f;
 			DrawText(Pt.Text, Pt.Col, TX, TY, HUDFont, S(1.2f));
 			float TickInner = CompassRadius - S(5.0f);
@@ -470,9 +489,9 @@ void ADroneHUD::DrawHUD()
 			float GizmoRadius = S(100.0f);
 			float GizmoX = CenterX - S(20.0f);
 			float GizmoY = CenterY + CompassRadius + S(200.0f);
-			FVector EarthX_ECEF = FVector(1.0, 0.0, 0.0); 
-			FVector EarthY_ECEF = FVector(0.0, 1.0, 0.0); 
-			FVector EarthZ_ECEF = FVector(0.0, 0.0, 1.0); 
+			FVector EarthX_ECEF = FVector(1.0, 0.0, 0.0);
+			FVector EarthY_ECEF = FVector(0.0, 1.0, 0.0);
+			FVector EarthZ_ECEF = FVector(0.0, 0.0, 1.0);
 			//extrag valorile normalizate pentru a nu avea probeleme cu instabilitatea numerica 
 			FVector X_World = GeoRef->TransformEarthCenteredEarthFixedDirectionToUnreal(EarthX_ECEF).GetSafeNormal();
 			FVector Y_World = GeoRef->TransformEarthCenteredEarthFixedDirectionToUnreal(EarthY_ECEF).GetSafeNormal();
@@ -484,9 +503,9 @@ void ADroneHUD::DrawHUD()
 			FVector Z_Cam = CamMat.InverseTransformVector(Z_World);
 			struct FGizmoAxis { FVector Dir; FString Lbl; FLinearColor Col; };
 			TArray<FGizmoAxis> Axes;
-			Axes.Add({ X_Cam, TEXT("0\u00B0"), FLinearColor(1.0f, 0.2f, 0.2f) });  
-			Axes.Add({ Y_Cam, TEXT("90\u00B0"), FLinearColor(0.2f, 0.5f, 1.0f) }); 
-			Axes.Add({ Z_Cam, TEXT("N"), FLinearColor(0.2f, 1.0f, 0.2f) });    
+			Axes.Add({ X_Cam, TEXT("0\u00B0"), FLinearColor(1.0f, 0.2f, 0.2f) });
+			Axes.Add({ Y_Cam, TEXT("90\u00B0"), FLinearColor(0.2f, 0.5f, 1.0f) });
+			Axes.Add({ Z_Cam, TEXT("N"), FLinearColor(0.2f, 1.0f, 0.2f) });
 			Axes.Sort([](const FGizmoAxis& A, const FGizmoAxis& B) {
 				return A.Dir.X > B.Dir.X;
 				});
@@ -495,7 +514,7 @@ void ADroneHUD::DrawHUD()
 			for (const FGizmoAxis& Axis : Axes)
 			{
 				float ScreenX = Axis.Dir.Y * GizmoRadius;
-				float ScreenY = -Axis.Dir.Z * GizmoRadius; 
+				float ScreenY = -Axis.Dir.Z * GizmoRadius;
 				float EndX = GizmoX + ScreenX;
 				float EndY = GizmoY + ScreenY;
 				float DepthFactor = FMath::Clamp((Axis.Dir.X * -1.0f) + 1.0f, 0.5f, 1.5f);
@@ -576,13 +595,13 @@ void ADroneHUD::DrawHUD()
 			DrawThickLine(Canvas, StartX, LineY, EndX, LineY, S(3.0f), ScaleColor);
 			DrawThickLine(Canvas, StartX, LineY - S(10.0f), StartX, LineY, S(3.0f), ScaleColor);
 			DrawThickLine(Canvas, EndX, LineY - S(10.0f), EndX, LineY, S(3.0f), ScaleColor);
-			float TextOffset = (ScaleText.Len() * 5.0f); 
+			float TextOffset = (ScaleText.Len() * 5.0f);
 			DrawText(ScaleText, ScaleColor, StartX + (ScalePixels / 2.0f) - TextOffset, LineY - 25.0f, HUDFont, 1.2f);
 		}
 	}
 	bool bUpdateRaycastsThisFrame = false;
 	RaycastTimer += GetWorld()->GetDeltaSeconds();
-	if (RaycastTimer >= 1.0f) 
+	if (RaycastTimer >= 1.0f)
 	{
 		bUpdateRaycastsThisFrame = true;
 		RaycastTimer = 0.0f;
@@ -612,7 +631,7 @@ void ADroneHUD::DrawHUD()
 				Center = PC->PlayerCameraManager->GetCameraLocation();
 			}
 			float ProjectionRadius = 50000000000.0f;
-			float TraceRadius = 5000000.0f; 
+			float TraceRadius = 5000000.0f;
 			float ZClip = Center.Z - TraceRadius;
 			FCollisionQueryParams Params;
 			Params.AddIgnoredActor(MyDrone);
@@ -636,7 +655,7 @@ void ADroneHUD::DrawHUD()
 						{
 							FHitResult Hit;
 							bHitMountain = GetWorld()->LineTraceSingleByChannel(Hit, Center, TraceEndPos, ECC_Visibility, Params);
-							VisibilityCache.Add(Label.Name, bHitMountain); 
+							VisibilityCache.Add(Label.Name, bHitMountain);
 						}
 						else
 						{
@@ -662,7 +681,7 @@ void ADroneHUD::DrawHUD()
 			{
 				Center = PC_Cam->PlayerCameraManager->GetCameraLocation();
 			}
-			float TraceRadius = 50000000000.0f; 
+			float TraceRadius = 50000000000.0f;
 			FCollisionQueryParams Params;
 			Params.AddIgnoredActor(MyDrone);
 			Params.bTraceComplex = true;
@@ -710,7 +729,7 @@ void ADroneHUD::DrawHUD()
 				bool bIsEarthMoon = RawName.Equals(TEXT("Luna"), ESearchCase::IgnoreCase) || RawName.Equals(TEXT("Moon"), ESearchCase::IgnoreCase);
 				if (!bIsEarthMoon && (CurrentYear < 1600 || CurrentYear > 2500))
 				{
-					continue; 
+					continue;
 				}
 				FVector VisualWorldPos = Center2 + (Moon.Direction * 500000000.0f);
 				FVector TraceEndPos = Center2 + (Moon.Direction * TraceRadius2);
@@ -731,7 +750,7 @@ void ADroneHUD::DrawHUD()
 					{
 						FString NumeRo = Moon.Name;
 						FString NumeEn = NumeRo;
-						FString CleanName = RawName; 
+						FString CleanName = RawName;
 						if (CleanName.Equals(TEXT("Mercur"), ESearchCase::IgnoreCase)) NumeEn = TEXT("Mercury");
 						else if (CleanName.Equals(TEXT("Marte"), ESearchCase::IgnoreCase)) NumeEn = TEXT("Mars");
 						else if (CleanName.Equals(TEXT("Pamant"), ESearchCase::IgnoreCase) || CleanName.Equals(TEXT("Terra"), ESearchCase::IgnoreCase)) NumeEn = TEXT("Earth");
@@ -745,21 +764,21 @@ void ADroneHUD::DrawHUD()
 						}
 						//setez culorile pentru etichetele satelitilor naturali
 						FString NumeFinal = AOrbitalManager::TrString(NumeRo, NumeEn);
-						FColor MoonColor = FColor(200, 200, 200); 
+						FColor MoonColor = FColor(200, 200, 200);
 						if (NumeEn == TEXT("Io"))
-							MoonColor = FColor(255, 215, 0); 
+							MoonColor = FColor(255, 215, 0);
 						else if (NumeEn == TEXT("Europa"))
-							MoonColor = FColor(135, 206, 250); 
+							MoonColor = FColor(135, 206, 250);
 						else if (NumeEn == TEXT("Ganymede"))
-							MoonColor = FColor(180, 170, 160); 
+							MoonColor = FColor(180, 170, 160);
 						else if (NumeEn == TEXT("Callisto"))
-							MoonColor = FColor(150, 120, 90); 
+							MoonColor = FColor(150, 120, 90);
 						else if (NumeEn == TEXT("Titan"))
-							MoonColor = FColor(255, 140, 0); 
+							MoonColor = FColor(255, 140, 0);
 						else if (NumeEn == TEXT("Triton"))
-							MoonColor = FColor(127, 255, 212); 
+							MoonColor = FColor(127, 255, 212);
 						else if (NumeEn == TEXT("Moon"))
-							MoonColor = FColor(230, 230, 250); 
+							MoonColor = FColor(230, 230, 250);
 						float TWidth, THeight;
 						GetTextSize(NumeFinal, TWidth, THeight, HUDFont, 1.5f);
 						DrawText(NumeFinal, MoonColor, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f, false);
@@ -775,7 +794,7 @@ void ADroneHUD::DrawHUD()
 			{
 				CameraPosUnreal = PC->PlayerCameraManager->GetCameraLocation();
 			}
-			float TraceRadius = 5000000.0f; 
+			float TraceRadius = 5000000.0f;
 			FCollisionQueryParams Params;
 			Params.AddIgnoredActor(MyDrone);
 			Params.bTraceComplex = true;
@@ -787,7 +806,7 @@ void ADroneHUD::DrawHUD()
 					//extrag directia soarelui si pun in directia opusa numele stelei (soare sau sun)
 					//daca soarele e ascuns dupa munti sau e apus, nu desenez eticheta
 					FVector SunDir = -(SunLight->GetForwardVector());
-					FVector SunVisualPos = CameraPosUnreal + (SunDir * 500000000.0f); 
+					FVector SunVisualPos = CameraPosUnreal + (SunDir * 500000000.0f);
 					FVector SunTraceEnd = CameraPosUnreal + (SunDir * TraceRadius);
 					FVector ScreenPos = Project(SunVisualPos);
 					if (ScreenPos.Z > 0.0f)
@@ -909,9 +928,9 @@ void ADroneHUD::DrawHUD()
 		}
 		AstroLineBatcher->Flush();
 		FCollisionQueryParams TextParams;
-		TextParams.bTraceComplex = false; 
+		TextParams.bTraceComplex = false;
 		TArray<FBatchedLine> BatchedLines;
-		BatchedLines.Reserve(4000); 
+		BatchedLines.Reserve(4000);
 		//functie lambda pentru a desena un segment in mod eficient pentru grilele astronomice
 		auto DrawGridSegment3D = [&](FVector StartDir, FVector EndDir, FLinearColor LineColor)
 			{
@@ -1046,16 +1065,16 @@ void ADroneHUD::DrawHUD()
 		VPW = ViewportSize.X;
 	}
 
-	float BtnSize = S(100.0f/DPIScale);
-	float BtnY = S(15.0f/DPIScale); 
+	float BtnSize = S(100.0f / DPIScale);
+	float BtnY = S(15.0f / DPIScale);
 	float CanvasW = Canvas->ClipX / DPIScale;
 	//float BtnX_Map = S(220.0f) + CanvasW * 8.0f / 100.f;
-	float BtnX_Map = S(340.0f/DPIScale);
+	float BtnX_Map = S(340.0f / DPIScale);
 	//aici este butonul care face toggle intre harta si modul third person
 	if (Drona->MainMenuWidget && Drona->MainMenuWidget->MenuDropdownContainer && Drona->MainMenuWidget->MenuDropdownContainer->GetVisibility() == ESlateVisibility::Visible)
 	{
 		//BtnX_Map = S(550.0f) + CanvasW * 8.0f / 100.f;
-		BtnX_Map = S(700.0f/DPIScale);
+		BtnX_Map = S(700.0f / DPIScale);
 	}
 	//celelalte 3 butoane de desenat frumos
 	//am ales iconita de 45 de pixeli
@@ -1077,7 +1096,7 @@ void ADroneHUD::DrawHUD()
 			}
 			else DrawText(FallbackText, OutlineColor, X + 10.0f, BtnY + 25.0f, HUDFont, 1.0f);
 		};
-	//afisez cu alb in stanga
+	//afisez cu alb in :
 	//apar texte ca fallback daca nu merg iconitele de incarcat, le-am lasat din faza de testing
 	FLinearColor MapColor = Drona->bMapModeActive ? FLinearColor::Green : FLinearColor::White;
 	DrawHUDButton(BtnX_Map, MapColor, IconitaHarta, TEXT("MAP"));
@@ -1098,7 +1117,7 @@ void ADroneHUD::DrawHUD()
 	FLinearColor CloudColor = bCloudsVisible ? FLinearColor::Green : FLinearColor::White;
 	DrawHUDButton(BtnX_Cloud, CloudColor, IconitaNori, TEXT("CLD"));
 
-	
+
 	bool bIsTimePaused = false;
 	if (CachedOrbManager)
 	{
@@ -1112,9 +1131,9 @@ void ADroneHUD::DrawHUD()
 	//daca butonul este pe pauza, desenez play, format din un triunghi
 	if (bIsTimePaused)
 	{
-		FVector2D Point1(CenterX - S(10.0f), CenterY - S(23.3f)); 
-		FVector2D Point2(CenterX - S(10.0f), CenterY + S(23.3f)); 
-		FVector2D Point3(CenterX + S(26.6f), CenterY);        
+		FVector2D Point1(CenterX - S(10.0f), CenterY - S(23.3f));
+		FVector2D Point2(CenterX - S(10.0f), CenterY + S(23.3f));
+		FVector2D Point3(CenterX + S(26.6f), CenterY);
 		FCanvasTriangleItem TriItem(Point1, Point2, Point3, Canvas->DefaultTexture->GetResource());
 		TriItem.SetColor(PauseColor);
 		Canvas->DrawItem(TriItem);
@@ -1129,5 +1148,236 @@ void ADroneHUD::DrawHUD()
 		float BarSpacing = S(7.0f);
 		DrawRect(PauseColor, CenterX - BarSpacing - BarWidth, CenterY - BarHeight / 2.0f, BarWidth, BarHeight);
 		DrawRect(PauseColor, CenterX + BarSpacing, CenterY - BarHeight / 2.0f, BarWidth, BarHeight);
+	}
+
+	// Cele doua joystickuri virtuale: deplasare si control vertical.
+	if (Drona && Drona->bVirtualJoystickControlsEnabled &&
+		Drona->bVirtualJoystickVisible && !Drona->bMapModeActive)
+	{
+		const FVector2D ViewportSize(
+			Canvas->ClipX,
+			Canvas->ClipY
+		);
+
+		// Folosim aceleasi functii de geometrie ca in DronaMea.cpp.
+		// Astfel, desenarea si detectarea atingerilor raman perfect aliniate.
+		const float StickRadius =
+			Drona->GetVirtualJoystickRadius(ViewportSize);
+
+		const FVector2D MovementCenter =
+			Drona->GetMovementJoystickCenter(ViewportSize);
+
+		const FVector2D VerticalCenter =
+			Drona->GetVerticalJoystickCenter(ViewportSize);
+
+		auto DrawFilledCircle =
+			[&](const FVector2D& Center, float Radius, const FLinearColor& Color)
+			{
+				constexpr int32 Segments = 64;
+				auto* WhiteTexture = Canvas->DefaultTexture->GetResource();
+
+				for (int32 i = 0; i < Segments; ++i)
+				{
+					const float A0 =
+						2.0f * PI * static_cast<float>(i) / Segments;
+
+					const float A1 =
+						2.0f * PI * static_cast<float>(i + 1) / Segments;
+
+					const FVector2D P0(
+						Center.X + FMath::Cos(A0) * Radius,
+						Center.Y + FMath::Sin(A0) * Radius
+					);
+
+					const FVector2D P1(
+						Center.X + FMath::Cos(A1) * Radius,
+						Center.Y + FMath::Sin(A1) * Radius
+					);
+
+					FCanvasTriangleItem Triangle(
+						Center,
+						P0,
+						P1,
+						WhiteTexture
+					);
+
+					Triangle.SetColor(Color);
+					Canvas->DrawItem(Triangle);
+				}
+			};
+
+		auto DrawCircleOutline =
+			[&](const FVector2D& Center,
+				float Radius,
+				float Thickness,
+				const FLinearColor& Color)
+			{
+				constexpr int32 Segments = 64;
+
+				for (int32 i = 0; i < Segments; ++i)
+				{
+					const float A0 =
+						2.0f * PI * static_cast<float>(i) / Segments;
+
+					const float A1 =
+						2.0f * PI * static_cast<float>(i + 1) / Segments;
+
+					DrawThickLine(
+						Canvas,
+						Center.X + FMath::Cos(A0) * Radius,
+						Center.Y + FMath::Sin(A0) * Radius,
+						Center.X + FMath::Cos(A1) * Radius,
+						Center.Y + FMath::Sin(A1) * Radius,
+						Thickness,
+						Color
+					);
+				}
+			};
+
+		auto DrawTriangle =
+			[&](const FVector2D& A,
+				const FVector2D& B,
+				const FVector2D& C,
+				const FLinearColor& Color)
+			{
+				FCanvasTriangleItem Triangle(
+					A,
+					B,
+					C,
+					Canvas->DefaultTexture->GetResource()
+				);
+
+				Triangle.SetColor(Color);
+				Canvas->DrawItem(Triangle);
+			};
+
+		auto DrawDirectionMarker =
+			[&](const FVector2D& Center,
+				const FVector2D& Direction,
+				const FLinearColor& Color)
+			{
+				const FVector2D Side(-Direction.Y, Direction.X);
+
+				const FVector2D Tip =
+					Center + Direction * StickRadius * 0.83f;
+
+				const FVector2D Base =
+					Center + Direction * StickRadius * 0.66f;
+
+				DrawTriangle(
+					Tip,
+					Base + Side * StickRadius * 0.075f,
+					Base - Side * StickRadius * 0.075f,
+					Color
+				);
+			};
+
+		// Ambele joystickuri folosesc aceeasi grafica si permit deplasare pe doua axe.
+		auto DrawVirtualJoystick =
+			[&](const FVector2D& Center,
+				FVector2D Axis,
+				bool bActive)
+			{
+				Axis = Axis.GetClampedToMaxSize(1.0f);
+
+				const FVector2D KnobCenter =
+					Center + FVector2D(Axis.X, -Axis.Y) * StickRadius * 0.52f;
+
+				DrawFilledCircle(
+					Center,
+					StickRadius,
+					FLinearColor(0.02f, 0.24f, 0.34f, 1.0f)
+				);
+
+				DrawFilledCircle(
+					Center,
+					StickRadius * 0.94f,
+					FLinearColor(0.05f, 0.49f, 0.66f, 1.0f)
+				);
+
+				DrawFilledCircle(
+					Center,
+					StickRadius * 0.77f,
+					FLinearColor(0.09f, 0.58f, 0.73f, 1.0f)
+				);
+
+				DrawFilledCircle(
+					Center,
+					StickRadius * 0.40f,
+					FLinearColor(0.025f, 0.16f, 0.23f, 1.0f)
+				);
+
+				DrawCircleOutline(
+					Center,
+					StickRadius * 0.98f,
+					2.5f,
+					FLinearColor(0.40f, 0.85f, 1.0f, 1.0f)
+				);
+
+				DrawCircleOutline(
+					Center,
+					StickRadius * 0.77f,
+					1.0f,
+					FLinearColor(0.55f, 0.90f, 1.0f, 0.65f)
+				);
+
+				const FLinearColor ArrowColor(
+					0.015f, 0.12f, 0.19f, 0.90f
+				);
+
+				for (int32 i = 0; i < 8; ++i)
+				{
+					const float Angle =
+						2.0f * PI * static_cast<float>(i) / 8.0f - PI * 0.5f;
+
+					const FVector2D Direction(
+						FMath::Cos(Angle),
+						FMath::Sin(Angle)
+					);
+
+					DrawDirectionMarker(Center, Direction, ArrowColor);
+				}
+
+				const float KnobRadius = StickRadius * 0.31f;
+
+				const FLinearColor KnobColor = bActive
+					? FLinearColor(1.0f, 0.43f, 0.04f, 1.0f)
+					: FLinearColor(1.0f, 0.58f, 0.08f, 1.0f);
+
+				DrawFilledCircle(KnobCenter, KnobRadius, KnobColor);
+
+				DrawFilledCircle(
+					KnobCenter + FVector2D(-KnobRadius * 0.20f, -KnobRadius * 0.23f),
+					KnobRadius * 0.46f,
+					FLinearColor(1.0f, 0.84f, 0.38f, 1.0f)
+				);
+
+				DrawFilledCircle(
+					KnobCenter + FVector2D(-KnobRadius * 0.28f, -KnobRadius * 0.34f),
+					KnobRadius * 0.17f,
+					FLinearColor(1.0f, 0.96f, 0.76f, 1.0f)
+				);
+
+				DrawCircleOutline(
+					KnobCenter,
+					KnobRadius * 0.97f,
+					1.5f,
+					FLinearColor(1.0f, 0.76f, 0.30f, 1.0f)
+				);
+			};
+
+		// Joystick stanga: deplasare inainte/inapoi si lateral.
+		DrawVirtualJoystick(
+			MovementCenter,
+			Drona->VirtualJoystickAxis,
+			Drona->bVirtualJoystickActive
+		);
+
+		// Joystick dreapta: urcare/coborare si rotatie yaw.
+		DrawVirtualJoystick(
+			VerticalCenter,
+			Drona->VirtualJoystickControlAxis,
+			Drona->bVerticalJoystickActive
+		);
 	}
 }

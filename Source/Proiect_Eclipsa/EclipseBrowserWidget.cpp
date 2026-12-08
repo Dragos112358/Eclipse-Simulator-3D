@@ -94,6 +94,38 @@
 #undef max
 #endif
 #endif
+
+namespace
+{
+	// Widgetul este detinut de WidgetTree; referinta weak evita pastrarea lui in viata.
+	TWeakObjectPtr<UCheckBox> GVirtualJoystickControlsCheckBox;
+
+	void ApplyVirtualJoystickControlsOption(ADronaMea* Drona, bool bEnabled)
+	{
+		if (!Drona)
+		{
+			return;
+		}
+
+		Drona->bVirtualJoystickControlsEnabled = bEnabled;
+		if (!bEnabled)
+		{
+			// Opreste imediat ambele axe, inclusiv daca optiunea este dezactivata
+			// in timp ce unul dintre joystickuri este tinut apasat.
+			Drona->bVirtualJoystickVisible = false;
+			Drona->bVirtualJoystickActive = false;
+			Drona->VirtualJoystickAxis = FVector2D::ZeroVector;
+			Drona->bVerticalJoystickActive = false;
+			Drona->VirtualJoystickControlAxis = FVector2D::ZeroVector;
+			Drona->MovementJoystickFingerIndex = INDEX_NONE;
+			Drona->VerticalJoystickFingerIndex = INDEX_NONE;
+			Drona->bMouseJoystickActive = false;
+			Drona->bMouseVerticalJoystickActive = false;
+			Drona->bMouseLeftButtonWasDown = false;
+		}
+	}
+}
+
 FSlateFontInfo GetFont(int32 Size, bool bBold = false)
 {
 	static UObject* CustomFontObj = LoadObject<UObject>(nullptr, TEXT("/Game/UI/Fonts/Inter_Font.Inter_Font"));
@@ -2654,7 +2686,7 @@ void UEclipseBrowserWidget::RefreshList()
 
 	const int32 MinAllowedYear = CatalogManager->bUseSatelites ? -13000 : 1550;
 	const int32 MaxAllowedYear = CatalogManager->bUseSatelites ? 17000 : 2649;
-	
+
 	int32 MinYear = MinAllowedYear;
 	int32 MaxYear = MaxAllowedYear;
 
@@ -7569,6 +7601,84 @@ TSharedRef<SWidget> USettingsMenuWidget::RebuildWidget()
 	UBorder* SensDivider = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 	SensDivider->SetBrushColor(FLinearColor(0.2f, 0.2f, 0.2f, 0.3f));
 	MainLayout->AddChildToVerticalBox(SensDivider)->SetPadding(FMargin(25.f, 0.f, 25.f, 0.f));
+
+	// AFISARE JOYSTICKURI VIRTUALE (ambele controale impreuna)
+	UTextBlock* TxtVirtualJoystickControls =
+		WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	TxtVirtualJoystickControls->SetText(AOrbitalManager::Tr(
+		TEXT("Afiseaza cele doua controale virtuale:"),
+		TEXT("Show the two virtual joysticks:")
+	));
+	TxtVirtualJoystickControls->SetFont(LabelFont);
+
+	GVirtualJoystickControlsCheckBox =
+		WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
+	AddRowHelper(TxtVirtualJoystickControls, GVirtualJoystickControlsCheckBox.Get());
+
+	// DIMENSIUNE JOYSTICK VIRTUAL
+	UVerticalBox* JoystickSizeSection =
+		WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+
+	MainLayout->AddChildToVerticalBox(JoystickSizeSection)
+		->SetPadding(FMargin(25.f, 15.f));
+
+	UTextBlock* TxtJoystickSize =
+		WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+
+	TxtJoystickSize->SetText(AOrbitalManager::Tr(
+		TEXT("Dimensiune Joystick Virtual (50-200%):"),
+		TEXT("Virtual Joystick Size (50-200%):")
+	));
+
+	TxtJoystickSize->SetFont(LabelFont);
+
+	JoystickSizeSection->AddChildToVerticalBox(TxtJoystickSize)
+		->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+
+	UHorizontalBox* JoystickSizeBox =
+		WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+
+	JoystickSizeSection->AddChildToVerticalBox(JoystickSizeBox);
+
+	JoystickSizeSlider =
+		WidgetTree->ConstructWidget<USlider>(USlider::StaticClass());
+
+	JoystickSizeSlider->SetMinValue(0.5f);
+	JoystickSizeSlider->SetMaxValue(2.0f);
+	JoystickSizeSlider->SetStepSize(0.05f);
+
+	JoystickSizeSlider->OnValueChanged.AddDynamic(
+		this,
+		&USettingsMenuWidget::OnJoystickSizeChanged
+	);
+
+	JoystickSizeValueText =
+		WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+
+	JoystickSizeValueText->SetFont(LabelFont);
+	JoystickSizeValueText->SetColorAndOpacity(
+		FSlateColor(FLinearColor::Green)
+	);
+
+	UHorizontalBoxSlot* JoystickSliderSlot =
+		JoystickSizeBox->AddChildToHorizontalBox(JoystickSizeSlider);
+
+	JoystickSliderSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	JoystickSliderSlot->SetPadding(FMargin(0.f, 0.f, 15.f, 0.f));
+
+	JoystickSizeBox->AddChildToHorizontalBox(JoystickSizeValueText)
+		->SetVerticalAlignment(VAlign_Center);
+
+	UBorder* JoystickSizeDivider =
+		WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+
+	JoystickSizeDivider->SetBrushColor(
+		FLinearColor(0.2f, 0.2f, 0.2f, 0.3f)
+	);
+
+	MainLayout->AddChildToVerticalBox(JoystickSizeDivider)
+		->SetPadding(FMargin(25.f, 0.f, 25.f, 0.f));
+
 	UVerticalBox* FOVSection = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	MainLayout->AddChildToVerticalBox(FOVSection)->SetPadding(FMargin(25.f, 15.f));
 	UTextBlock* TxtFOV = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -8011,6 +8121,78 @@ void USettingsMenuWidget::LoadCurrentSettings()
 		SensitivitySlider->SetValue(SavedSens);
 		if (SensitivityValueText) SensitivityValueText->SetText(FText::FromString(FString::Printf(TEXT("%.2f"), SavedSens)));
 	}
+	//adaugat acuma
+	if (JoystickSizeSlider)
+	{
+		float SavedJoystickSize = 1.0f;
+
+		if (GConfig)
+		{
+			GConfig->GetFloat(
+				TEXT("SetariCustom"),
+				TEXT("DimensiuneJoystick"),
+				SavedJoystickSize,
+				GGameUserSettingsIni
+			);
+		}
+
+		SavedJoystickSize = FMath::Clamp(
+			SavedJoystickSize,
+			0.5f,
+			2.0f
+		);
+
+		JoystickSizeSlider->SetValue(SavedJoystickSize);
+
+		if (JoystickSizeValueText)
+		{
+			JoystickSizeValueText->SetText(
+				FText::FromString(
+					FString::Printf(
+						TEXT("%d%%"),
+						FMath::RoundToInt(SavedJoystickSize * 100.0f)
+					)
+				)
+			);
+		}
+
+		APlayerController* PC = GetOwningPlayer();
+
+		if (PC)
+		{
+			ADronaMea* Drona = Cast<ADronaMea>(PC->GetPawn());
+
+			if (Drona)
+			{
+				Drona->VirtualJoystickSizeMultiplier = SavedJoystickSize;
+			}
+		}
+	}
+
+	{
+		bool bShowVirtualJoysticks = true;
+		if (GConfig)
+		{
+			GConfig->GetBool(
+				TEXT("SetariCustom"),
+				TEXT("AfiseazaControaleJoystick"),
+				bShowVirtualJoysticks,
+				GGameUserSettingsIni
+			);
+		}
+
+		if (GVirtualJoystickControlsCheckBox.IsValid())
+		{
+			GVirtualJoystickControlsCheckBox->SetIsChecked(bShowVirtualJoysticks);
+		}
+
+		if (APlayerController* JoystickPC = GetOwningPlayer())
+		{
+			ADronaMea* Drona = Cast<ADronaMea>(JoystickPC->GetPawn());
+			ApplyVirtualJoystickControlsOption(Drona, bShowVirtualJoysticks);
+		}
+	}
+
 	if (FOVSlider)
 	{
 		float CurrentLiveFOV = 90.0f;
@@ -8379,6 +8561,27 @@ void USettingsMenuWidget::OnApplyClicked()
 			Drona->SetActorHiddenInGame(!bDroneVisible);
 		}
 	}
+	if (GVirtualJoystickControlsCheckBox.IsValid())
+	{
+		const bool bShowVirtualJoysticks =
+			GVirtualJoystickControlsCheckBox->IsChecked();
+
+		if (GConfig)
+		{
+			GConfig->SetBool(
+				TEXT("SetariCustom"),
+				TEXT("AfiseazaControaleJoystick"),
+				bShowVirtualJoysticks,
+				GGameUserSettingsIni
+			);
+		}
+
+		if (PC)
+		{
+			ADronaMea* Drona = Cast<ADronaMea>(PC->GetPawn());
+			ApplyVirtualJoystickControlsOption(Drona, bShowVirtualJoysticks);
+		}
+	}
 	if (HideHUDCheckBox && PC)
 	{
 		bool bHideHUD = HideHUDCheckBox->IsChecked();
@@ -8530,6 +8733,46 @@ void USettingsMenuWidget::OnSensitivityChanged(float Value)
 		}
 	}
 }
+void USettingsMenuWidget::OnJoystickSizeChanged(float Value)
+{
+	const float SafeValue = FMath::Clamp(Value, 0.5f, 2.0f);
+
+	if (JoystickSizeValueText)
+	{
+		JoystickSizeValueText->SetText(
+			FText::FromString(
+				FString::Printf(
+					TEXT("%d%%"),
+					FMath::RoundToInt(SafeValue * 100.0f)
+				)
+			)
+		);
+	}
+
+	if (GConfig)
+	{
+		GConfig->SetFloat(
+			TEXT("SetariCustom"),
+			TEXT("DimensiuneJoystick"),
+			SafeValue,
+			GGameUserSettingsIni
+		);
+
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+
+	APlayerController* PC = GetOwningPlayer();
+
+	if (PC)
+	{
+		ADronaMea* Drona = Cast<ADronaMea>(PC->GetPawn());
+
+		if (Drona)
+		{
+			Drona->VirtualJoystickSizeMultiplier = SafeValue;
+		}
+	}
+}
 void USettingsMenuWidget::OnFOVChanged(float Value)
 {
 	if (FOVValueText)
@@ -8621,7 +8864,23 @@ void USettingsMenuWidget::OnResetClicked()
 	if (GConfig)
 	{
 		GConfig->EmptySection(TEXT("SetariCustom"), GGameUserSettingsIni);
+		GConfig->SetFloat(
+			TEXT("SetariCustom"),
+			TEXT("DimensiuneJoystick"),
+			1.0f,
+			GGameUserSettingsIni
+		);
+		GConfig->SetBool(
+			TEXT("SetariCustom"),
+			TEXT("AfiseazaControaleJoystick"),
+			true,
+			GGameUserSettingsIni
+		);
 		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+	if (GVirtualJoystickControlsCheckBox.IsValid())
+	{
+		GVirtualJoystickControlsCheckBox->SetIsChecked(true);
 	}
 	if (PC)
 	{
@@ -8635,6 +8894,8 @@ void USettingsMenuWidget::OnResetClicked()
 			if (Drona->PropellerFR) Drona->PropellerFR->SetHiddenInGame(false);
 			if (Drona->PropellerBL) Drona->PropellerBL->SetHiddenInGame(false);
 			if (Drona->PropellerBR) Drona->PropellerBR->SetHiddenInGame(false);
+			Drona->VirtualJoystickSizeMultiplier = 1.0f;
+			ApplyVirtualJoystickControlsOption(Drona, true);
 		}
 		ADroneHUD* MyHUD = Cast<ADroneHUD>(PC->GetHUD());
 		if (MyHUD)

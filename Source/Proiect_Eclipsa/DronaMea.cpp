@@ -37,6 +37,7 @@
 #include "EclipseBrowserWidget.h"
 #include "EclipseBrowserWidget.h"
 #include "Misc/CoreDelegates.h" //pentru oprirea serverului de python
+#include "InputCoreTypes.h"
 ADronaMea::ADronaMea()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -110,6 +111,18 @@ ADronaMea::ADronaMea()
 	AirDrag = 0.00025f; //rezistenta cu aerul (daca aveam valoare mare aici, drona nu mai prindea viteza mare)
 	MaxSpeed = 10000.0f;
 	CurrentVelocity = FVector::ZeroVector;
+
+	//aici adaug partea in care am joystickuri
+	/*static ConstructorHelpers::FObjectFinder<UTouchInterface> TouchAsset(
+		TEXT("/Engine/MobileResources/HUD/DefaultVirtualJoysticks.DefaultVirtualJoysticks")
+	);
+
+	if (TouchAsset.Succeeded())
+	{
+		DroneTouchInterface = TouchAsset.Object;
+	}*/
+
+
 	RainComponent = CreateDefaultSubobject<UNiagaraComponent>(TEXT("RainComponent"));
 	RainComponent->SetupAttachment(RootComponent);
 	//incarcare sistem niagara pentru ploaie
@@ -177,6 +190,21 @@ void ADronaMea::BeginPlay()
 	* care priveste de sus, cat si cea normala third-person care urmareste drona). De asemenea, pun toate valorile sliderelor de la vreme pe 0
 	*/
 	Super::BeginPlay();
+
+	// Citim preferinta pentru afisarea ambelor joystickuri virtuale.
+	// Default true pastreaza controalele vizibile pentru instalatiile existente.
+	if (GConfig)
+	{
+		bool bShowVirtualJoysticks = true;
+		GConfig->GetBool(
+			TEXT("SetariCustom"),
+			TEXT("AfiseazaControaleJoystick"),
+			bShowVirtualJoysticks,
+			GGameUserSettingsIni
+		);
+		bVirtualJoystickControlsEnabled = bShowVirtualJoysticks;
+	}
+
 	/* In Encoder, am salvat absolut toate asseturile pe care vreau sa le includ in executabilul final, inclusiv serverul meu de python, care ruleaza simultan cu executabilul
 	* Unreal. Folosesc CreateProc pentru a apela Server.exe din folderul Encoder. Mentionez ca am folosit PyInstaller pentru a face fisierul .py in .exe
 	* Am ales sa includ si acest executabil direct in executabilul mare Unreal, deoarece nu puteam rula un fisier facut .exe din python fara sa imi apara alerte de securitate.
@@ -373,6 +401,7 @@ void ADronaMea::BeginPlay()
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		InputMode.SetHideCursorDuringCapture(false);
 		PC->SetInputMode(InputMode);
+		PC->bEnableTouchEvents = true;
 		PC->bShowMouseCursor = true;
 		if (UEclipseWidget::StaticClass())
 		{
@@ -477,6 +506,10 @@ void ADronaMea::BeginPlay()
 void ADronaMea::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	//UpdateTouchInterfaceVisibility();
+	UpdateManualTouchControls();
+
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (PC && !PC->bShowMouseCursor && bMapModeActive)
 	{
@@ -538,13 +571,73 @@ void ADronaMea::Tick(float DeltaTime)
 	if (bMapModeActive) {
 		CurrentVelocity = FVector::ZeroVector;
 	}
-	FVector PropulsionForce = FVector::ZeroVector;
+	/*FVector PropulsionForce = FVector::ZeroVector;
 	float ActiveBraking = 1.0f;
 	if (!InputDirection.IsZero())
 	{
 		InputDirection.Normalize();
 		FRotator MoveRot(0.0f, GetActorRotation().Yaw, 0.0f);
 		PropulsionForce = MoveRot.RotateVector(InputDirection) * Acceleration;
+	}
+	else
+	{
+		ActiveBraking = 3.0f;
+	}*/
+	// Combinam tastatura cu ambele joystickuri virtuale.
+	FVector MovementInput = InputDirection;
+
+	if (!bMapModeActive && IsFreeFlightMode())
+	{
+		// Joystickul din stanga: deplasare orizontala.
+		if (bVirtualJoystickActive)
+		{
+			MovementInput.X += VirtualJoystickAxis.Y;
+			MovementInput.Y += VirtualJoystickAxis.X;
+		}
+
+		// Joystickul din dreapta: urcare/coborare pe Y si yaw pe X.
+		if (bVerticalJoystickActive)
+		{
+			MovementInput.Z += VirtualJoystickControlAxis.Y;
+
+			// X pozitiv = rotatie spre dreapta (tasta X); negativ = stanga (tasta Z).
+			if (FMath::Abs(VirtualJoystickControlAxis.X) > 0.01f)
+			{
+				const float YawRateDegreesPerSecond = 120.0f;
+				AddActorWorldRotation(FRotator(
+					0.0f,
+					VirtualJoystickControlAxis.X * YawRateDegreesPerSecond * DeltaTime,
+					0.0f
+				));
+			}
+		}
+	}
+
+	// Nu permitem o magnitudine mai mare de 1.
+	MovementInput = MovementInput.GetClampedToMaxSize(1.0f);
+
+	FVector PropulsionForce = FVector::ZeroVector;
+	float ActiveBraking = 1.0f;
+
+	const float InputStrength =
+		FMath::Clamp(MovementInput.Size(), 0.0f, 1.0f);
+
+	const bool bHasMovementInput = InputStrength > 0.01f;
+
+	if (bHasMovementInput)
+	{
+		const FVector MoveDirection = MovementInput.GetSafeNormal();
+
+		FRotator MoveRot(
+			0.0f,
+			GetActorRotation().Yaw,
+			0.0f
+		);
+
+		PropulsionForce =
+			MoveRot.RotateVector(MoveDirection)
+			* Acceleration
+			* InputStrength;
 	}
 	else
 	{
@@ -557,7 +650,8 @@ void ADronaMea::Tick(float DeltaTime)
 	//limitare acceleratie la 2g
 	TotalAcceleration = TotalAcceleration.GetClampedToMaxSize(2000.0f);
 	CurrentVelocity += TotalAcceleration * DeltaTime;
-	if (InputDirection.IsZero())
+	//if (InputDirection.IsZero())
+	if (!bHasMovementInput)
 	{
 		float FrecareFortata = 2000.0f;
 		if (Speed < 1000.0f)
@@ -591,9 +685,17 @@ void ADronaMea::Tick(float DeltaTime)
 	if (PropellerBL) PropellerBL->AddLocalRotation(SpinRot * -1.0f);
 	if (PropellerBR) PropellerBR->AddLocalRotation(SpinRot);
 	FRotator TargetMeshRotation = FRotator::ZeroRotator;
-	if (TrackingTarget == "Libera (Niciunul)")
+	/*if (TrackingTarget == "Libera (Niciunul)")
 	{
 		TargetMeshRotation = FRotator(InputDirection.X * -25.0f, 0.0f, InputDirection.Y * 25.0f);
+	}*/
+	if (IsFreeFlightMode())
+	{
+		TargetMeshRotation = FRotator(
+			MovementInput.X * -25.0f,
+			0.0f,
+			MovementInput.Y * 25.0f
+		);
 	}
 	DroneMesh->SetRelativeRotation(FMath::RInterpTo(DroneMesh->GetRelativeRotation(), TargetMeshRotation, DeltaTime, 5.0f));
 	InputDirection = FVector::ZeroVector;
@@ -741,6 +843,480 @@ void ADronaMea::Tick(float DeltaTime)
 		}
 	}
 }
+bool ADronaMea::IsFreeFlightMode() const
+{
+	const FString Target = TrackingTarget.TrimStartAndEnd();
+
+	return Target.IsEmpty()
+		|| Target.Equals(TEXT("None"), ESearchCase::IgnoreCase)
+		|| Target.Equals(TEXT("Libera (Niciunul)"), ESearchCase::IgnoreCase)
+		|| Target.Equals(TEXT("Free (None)"), ESearchCase::IgnoreCase);
+}
+float ADronaMea::GetVirtualJoystickRadius(
+	const FVector2D& ViewportSize
+) const
+{
+	const float MinDimension =
+		FMath::Min(ViewportSize.X, ViewportSize.Y);
+
+	if (MinDimension <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	const float SafeMultiplier =
+		FMath::Clamp(VirtualJoystickSizeMultiplier, 0.25f, 3.0f);
+
+	return FMath::Clamp(
+		MinDimension * 0.095f * SafeMultiplier,
+		25.0f,
+		240.0f
+	);
+}
+
+FVector2D ADronaMea::GetMovementJoystickCenter(
+	const FVector2D& ViewportSize
+) const
+{
+	const float Radius = GetVirtualJoystickRadius(ViewportSize);
+	const float MinDimension =
+		FMath::Min(ViewportSize.X, ViewportSize.Y);
+
+	const float EdgeMargin =
+		FMath::Clamp(MinDimension * 0.04f, 18.0f, 34.0f);
+
+	return FVector2D(
+		Radius + EdgeMargin,
+		ViewportSize.Y - Radius - EdgeMargin
+	);
+}
+
+FVector2D ADronaMea::GetVerticalJoystickCenter(
+	const FVector2D& ViewportSize
+) const
+{
+	const float Radius = GetVirtualJoystickRadius(ViewportSize);
+	const float MinDimension =
+		FMath::Min(ViewportSize.X, ViewportSize.Y);
+
+	const float EdgeMargin =
+		FMath::Clamp(MinDimension * 0.04f, 18.0f, 34.0f);
+
+	return FVector2D(
+		ViewportSize.X - Radius - EdgeMargin,
+		ViewportSize.Y - Radius - EdgeMargin
+	);
+}
+
+bool ADronaMea::IsVirtualJoystickPoint(
+	const FVector2D& ScreenPosition,
+	const FVector2D& ViewportSize
+) const
+{
+	if (!bVirtualJoystickControlsEnabled || !bVirtualJoystickVisible)
+	{
+		return false;
+	}
+
+	const float Radius = GetVirtualJoystickRadius(ViewportSize);
+
+	if (Radius <= 0.0f)
+	{
+		return false;
+	}
+
+	return FVector2D::Distance(
+		ScreenPosition,
+		GetMovementJoystickCenter(ViewportSize)
+	) <= Radius * 1.30f;
+}
+
+bool ADronaMea::IsVerticalVirtualJoystickPoint(
+	const FVector2D& ScreenPosition,
+	const FVector2D& ViewportSize
+) const
+{
+	if (!bVirtualJoystickControlsEnabled || !bVirtualJoystickVisible)
+	{
+		return false;
+	}
+
+	const float Radius = GetVirtualJoystickRadius(ViewportSize);
+
+	if (Radius <= 0.0f)
+	{
+		return false;
+	}
+
+	return FVector2D::Distance(
+		ScreenPosition,
+		GetVerticalJoystickCenter(ViewportSize)
+	) <= Radius * 1.30f;
+}
+
+void ADronaMea::UpdateManualTouchControls()
+{
+	APlayerController* PC =
+		Cast<APlayerController>(GetController());
+
+	if (!PC || !GetWorld())
+	{
+		bVirtualJoystickVisible = false;
+
+		bVirtualJoystickActive = false;
+		VirtualJoystickAxis = FVector2D::ZeroVector;
+
+		bVerticalJoystickActive = false;
+		VirtualJoystickControlAxis = FVector2D::ZeroVector;
+
+		MovementJoystickFingerIndex = INDEX_NONE;
+		VerticalJoystickFingerIndex = INDEX_NONE;
+		ActiveTouchFingerIndex = INDEX_NONE;
+
+		bMouseJoystickActive = false;
+		bMouseVerticalJoystickActive = false;
+		bMouseLeftButtonWasDown = false;
+
+		TouchFingerWasDown.Init(0, 10);
+		TouchFingerIgnored.Init(0, 10);
+		return;
+	}
+
+	if (TouchFingerWasDown.Num() != 10)
+	{
+		TouchFingerWasDown.Init(0, 10);
+	}
+
+	if (TouchFingerIgnored.Num() != 10)
+	{
+		TouchFingerIgnored.Init(0, 10);
+	}
+
+	int32 ViewportX = 0;
+	int32 ViewportY = 0;
+	PC->GetViewportSize(ViewportX, ViewportY);
+
+	const FVector2D ViewportSize(
+		static_cast<float>(ViewportX),
+		static_cast<float>(ViewportY)
+	);
+
+	ADroneHUD* DroneHUD = Cast<ADroneHUD>(PC->GetHUD());
+
+	bVirtualJoystickVisible =
+		bVirtualJoystickControlsEnabled &&
+		!bMapModeActive &&
+		!bSearchingForGround &&
+		IsFreeFlightMode() &&
+		DroneHUD &&
+		DroneHUD->IsHUDVisibleForTouchControls();
+
+	const float Radius = GetVirtualJoystickRadius(ViewportSize);
+	const FVector2D MovementCenter =
+		GetMovementJoystickCenter(ViewportSize);
+	const FVector2D VerticalCenter =
+		GetVerticalJoystickCenter(ViewportSize);
+
+	// Actualizeaza axele joystickului de deplasare.
+	auto UpdateMovementAxis = [&](const FVector2D& Position)
+		{
+			if (Radius <= 0.0f)
+			{
+				VirtualJoystickAxis = FVector2D::ZeroVector;
+				return;
+			}
+
+			FVector2D Offset = Position - MovementCenter;
+			Offset = Offset.GetClampedToMaxSize(Radius);
+
+			const FVector2D RawAxis(
+				Offset.X / Radius,
+				-Offset.Y / Radius
+			);
+
+			const float Magnitude =
+				FMath::Clamp(RawAxis.Size(), 0.0f, 1.0f);
+
+			constexpr float DeadZone = 0.10f;
+
+			if (Magnitude <= DeadZone)
+			{
+				VirtualJoystickAxis = FVector2D::ZeroVector;
+			}
+			else
+			{
+				const float Strength =
+					(Magnitude - DeadZone) / (1.0f - DeadZone);
+
+				VirtualJoystickAxis =
+					RawAxis.GetSafeNormal() * Strength;
+			}
+
+			bVirtualJoystickActive = true;
+		};
+
+	// Actualizeaza joystickul drept: Y = urcare/coborare, X = yaw.
+	auto UpdateVerticalAxis = [&](const FVector2D& Position)
+		{
+			if (Radius <= 0.0f)
+			{
+				VirtualJoystickControlAxis = FVector2D::ZeroVector;
+				return;
+			}
+
+			FVector2D Offset = Position - VerticalCenter;
+			Offset = Offset.GetClampedToMaxSize(Radius);
+
+			// Ecranul are Y pozitiv in jos, deci inversam componenta verticala.
+			const FVector2D RawAxis(Offset.X / Radius, -Offset.Y / Radius);
+			const float Magnitude = FMath::Clamp(RawAxis.Size(), 0.0f, 1.0f);
+			constexpr float DeadZone = 0.10f;
+
+			if (Magnitude <= DeadZone)
+			{
+				VirtualJoystickControlAxis = FVector2D::ZeroVector;
+			}
+			else
+			{
+				const float Strength = (Magnitude - DeadZone) / (1.0f - DeadZone);
+				VirtualJoystickControlAxis = RawAxis.GetSafeNormal() * Strength;
+			}
+
+			bVerticalJoystickActive = true;
+		};
+
+	// Procesam toate degetele separat pentru multitouch real.
+	for (int32 Index = 0; Index < 10; ++Index)
+	{
+		float X = 0.0f;
+		float Y = 0.0f;
+		bool bPressed = false;
+
+		const ETouchIndex::Type Finger =
+			static_cast<ETouchIndex::Type>(Index);
+
+		PC->GetInputTouchState(Finger, X, Y, bPressed);
+
+		const bool bWasDown = TouchFingerWasDown[Index] != 0;
+		const FVector2D Position(X, Y);
+
+		if (bPressed)
+		{
+			if (MovementJoystickFingerIndex == Index)
+			{
+				if (bVirtualJoystickVisible)
+				{
+					UpdateMovementAxis(Position);
+				}
+				else
+				{
+					bVirtualJoystickActive = false;
+					VirtualJoystickAxis = FVector2D::ZeroVector;
+				}
+			}
+			else if (VerticalJoystickFingerIndex == Index)
+			{
+				if (bVirtualJoystickVisible)
+				{
+					UpdateVerticalAxis(Position);
+				}
+				else
+				{
+					bVerticalJoystickActive = false;
+					VirtualJoystickControlAxis = FVector2D::ZeroVector;
+				}
+			}
+			else if (ActiveTouchFingerIndex == Index)
+			{
+				if (bMapModeActive)
+				{
+					if (FVector2D::Distance(
+						ActiveTouchStartPosition,
+						Position
+					) > 10.0f)
+					{
+						bActiveTouchMoved = true;
+					}
+
+					if (bActiveTouchMoved)
+					{
+						const FVector2D Delta =
+							Position - LastTouchPosition;
+
+						MoveMap(
+							-Delta.Y * 0.015f,
+							-Delta.X * 0.015f
+						);
+					}
+				}
+				else if (FVector2D::Distance(
+					ActiveTouchStartPosition,
+					Position
+				) > 10.0f)
+				{
+					bActiveTouchMoved = true;
+				}
+
+				LastTouchPosition = Position;
+			}
+			else if (!bWasDown && !TouchFingerIgnored[Index])
+			{
+				const bool bInsideMovementJoystick =
+					bVirtualJoystickVisible &&
+					IsVirtualJoystickPoint(Position, ViewportSize);
+
+				const bool bInsideVerticalJoystick =
+					bVirtualJoystickVisible &&
+					IsVerticalVirtualJoystickPoint(Position, ViewportSize);
+
+				if (bInsideMovementJoystick)
+				{
+					if (MovementJoystickFingerIndex == INDEX_NONE)
+					{
+						MovementJoystickFingerIndex = Index;
+						UpdateMovementAxis(Position);
+					}
+					else
+					{
+						TouchFingerIgnored[Index] = 1;
+					}
+				}
+				else if (bInsideVerticalJoystick)
+				{
+					if (VerticalJoystickFingerIndex == INDEX_NONE)
+					{
+						VerticalJoystickFingerIndex = Index;
+						UpdateVerticalAxis(Position);
+					}
+					else
+					{
+						TouchFingerIgnored[Index] = 1;
+					}
+				}
+				else if (ActiveTouchFingerIndex == INDEX_NONE)
+				{
+					ActiveTouchFingerIndex = Index;
+					ActiveTouchStartPosition = Position;
+					LastTouchPosition = Position;
+					bActiveTouchMoved = false;
+				}
+				else
+				{
+					// Atingerile suplimentare nu devin clickuri accidentale.
+					TouchFingerIgnored[Index] = 1;
+				}
+			}
+		}
+		else if (bWasDown)
+		{
+			if (MovementJoystickFingerIndex == Index)
+			{
+				MovementJoystickFingerIndex = INDEX_NONE;
+				bVirtualJoystickActive = false;
+				VirtualJoystickAxis = FVector2D::ZeroVector;
+			}
+
+			if (VerticalJoystickFingerIndex == Index)
+			{
+				VerticalJoystickFingerIndex = INDEX_NONE;
+				bVerticalJoystickActive = false;
+				VirtualJoystickControlAxis = FVector2D::ZeroVector;
+			}
+
+			if (ActiveTouchFingerIndex == Index)
+			{
+				if (!bActiveTouchMoved)
+				{
+					TeleportClickAtPosition(
+						LastTouchPosition,
+						true
+					);
+				}
+
+				ActiveTouchFingerIndex = INDEX_NONE;
+				bActiveTouchMoved = false;
+			}
+
+			TouchFingerIgnored[Index] = 0;
+		}
+
+		TouchFingerWasDown[Index] = bPressed ? 1 : 0;
+	}
+
+	// Mouse-ul permite testarea joystickurilor in editor fara bUseMouseForTouch.
+	const bool bLeftMouseDown =
+		PC->IsInputKeyDown(EKeys::LeftMouseButton);
+
+	const bool bMousePressedThisFrame =
+		bLeftMouseDown && !bMouseLeftButtonWasDown;
+
+	bMouseLeftButtonWasDown = bLeftMouseDown;
+
+	float MouseX = 0.0f;
+	float MouseY = 0.0f;
+	const bool bHasMousePosition =
+		PC->GetMousePosition(MouseX, MouseY);
+
+	const FVector2D MousePosition(MouseX, MouseY);
+
+	if (bMouseJoystickActive)
+	{
+		if (bLeftMouseDown && bVirtualJoystickVisible)
+		{
+			if (bHasMousePosition)
+			{
+				UpdateMovementAxis(MousePosition);
+			}
+		}
+		else
+		{
+			bMouseJoystickActive = false;
+			bVirtualJoystickActive = false;
+			VirtualJoystickAxis = FVector2D::ZeroVector;
+		}
+
+		return;
+	}
+
+	if (bMouseVerticalJoystickActive)
+	{
+		if (bLeftMouseDown && bVirtualJoystickVisible)
+		{
+			if (bHasMousePosition)
+			{
+				UpdateVerticalAxis(MousePosition);
+			}
+		}
+		else
+		{
+			bMouseVerticalJoystickActive = false;
+			bVerticalJoystickActive = false;
+			VirtualJoystickControlAxis = FVector2D::ZeroVector;
+		}
+
+		return;
+	}
+
+	if (bMousePressedThisFrame &&
+		bVirtualJoystickVisible &&
+		bHasMousePosition)
+	{
+		if (IsVirtualJoystickPoint(MousePosition, ViewportSize))
+		{
+			bMouseJoystickActive = true;
+			UpdateMovementAxis(MousePosition);
+		}
+		else if (IsVerticalVirtualJoystickPoint(
+			MousePosition,
+			ViewportSize
+		))
+		{
+			bMouseVerticalJoystickActive = true;
+			UpdateVerticalAxis(MousePosition);
+		}
+	}
+}
+
 /*void ADronaMea::StartMapDrag()
 {
 	if (!bMapModeActive) return;
@@ -867,6 +1443,31 @@ void ADronaMea::HandleEclipseInput()
 		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Orange,
 			Moon->bEclipseModeActive ? TEXT("Eclipsa Activata") : TEXT("Orbita Normala"));
 	}
+}
+void ADronaMea::TurnFromStick(float Val)
+{
+	if (bMapModeActive ||
+		TrackingTarget != TEXT("Libera (Niciunul)"))
+	{
+		return;
+	}
+
+	if (FMath::Abs(Val) < 0.05f)
+	{
+		return;
+	}
+
+	const float DeltaTime = GetWorld()->GetDeltaSeconds();
+
+	constexpr float TurnRate = 100.0f;
+
+	AddActorWorldRotation(
+		FRotator(
+			0.0f,
+			Val * TurnRate * DeltaTime,
+			0.0f
+		)
+	);
 }
 //cu tastele w,a,s,d,q si e pot controla si rotatia pamantului, de aceea aici peste tot apelez movemap
 void ADronaMea::MoveForward(float Val)
@@ -1071,6 +1672,7 @@ void ADronaMea::MoveUp(float Val)
 //turn si lookup functioneaza pe acelasi principiu, doar ca aici tin cont de sensibilitatea mouse-ului aleasa din setari.
 void ADronaMea::Turn(float Val)
 {
+	if (bMouseJoystickActive || bMouseVerticalJoystickActive) return;
 	if (Val == 0.0f) return;
 	if (bMapModeActive)
 	{
@@ -1095,6 +1697,7 @@ void ADronaMea::Turn(float Val)
 }
 void ADronaMea::LookUp(float Val)
 {
+	if (bMouseJoystickActive || bMouseVerticalJoystickActive) return;
 	if (Val == 0.0f) return;
 	float VitezaFinala = Val * 2.0f * SensibilitateMouse;
 	if (bInvertMouseY)
@@ -1125,7 +1728,20 @@ void ADronaMea::AdjustSpeed(float Val) {}
 //togglemap presupune sa trec din modul normal in modul in care privesc harta de sus
 void ADronaMea::ToggleMap()
 {
+	if (MovementJoystickFingerIndex != INDEX_NONE ||
+		VerticalJoystickFingerIndex != INDEX_NONE ||
+		bVirtualJoystickActive ||
+		bVerticalJoystickActive ||
+		bMouseJoystickActive ||
+		bMouseVerticalJoystickActive)
+	{
+		return;
+	}
 	bMapModeActive = !bMapModeActive;
+	bVirtualJoystickActive = false;
+	VirtualJoystickAxis = FVector2D::ZeroVector;
+	bVerticalJoystickActive = false;
+	VirtualJoystickControlAxis = FVector2D::ZeroVector;
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC) return;
 
@@ -1297,8 +1913,50 @@ void ADronaMea::TeleportClick()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC) return;
+
+	float MouseX = 0.0f;
+	float MouseY = 0.0f;
+	if (!PC->GetMousePosition(MouseX, MouseY)) return;
+
+	TeleportClickAtPosition(FVector2D(MouseX, MouseY), false);
+}
+
+void ADronaMea::TeleportClickAtPosition(
+	const FVector2D& ScreenPosition,
+	bool bFromTouch
+)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) return;
+
 	bool bClickedOnUI = false;
-	float MouseX, MouseY;
+	float MouseX = static_cast<float>(ScreenPosition.X);
+	float MouseY = static_cast<float>(ScreenPosition.Y);
+
+	int32 InputViewportX = 0;
+	int32 InputViewportY = 0;
+	PC->GetViewportSize(InputViewportX, InputViewportY);
+	const FVector2D InputViewportSize(
+		static_cast<float>(InputViewportX),
+		static_cast<float>(InputViewportY)
+	);
+
+	// Nu permitem ca zonele celor doua joystickuri sa fie interpretate
+	// drept click pentru teleportare.
+	if (bFromTouch &&
+		(IsVirtualJoystickPoint(ScreenPosition, InputViewportSize) ||
+			IsVerticalVirtualJoystickPoint(ScreenPosition, InputViewportSize)))
+	{
+		return;
+	}
+
+	if (!bFromTouch && bVirtualJoystickVisible &&
+		PC->IsInputKeyDown(EKeys::LeftMouseButton) &&
+		(IsVirtualJoystickPoint(ScreenPosition, InputViewportSize) ||
+			IsVerticalVirtualJoystickPoint(ScreenPosition, InputViewportSize)))
+	{
+		return;
+	}
 
 	//scalare pe ecran
 	float VPW = 1920.0f, VPH = 1080.0f;
@@ -1313,7 +1971,7 @@ void ADronaMea::TeleportClick()
 	float UI = MyHUD1234 ? MyHUD1234->CachedUI : FMath::Min(VPW / 1920.0f, VPH / 1080.0f);
 	auto S = [&](float Val) { return Val * UI; };
 
-	if (PC->GetMousePosition(MouseX, MouseY))
+	if (MouseX >= 0.0f && MouseY >= 0.0f)
 	{
 		int32 ViewportX, ViewportY;
 		PC->GetViewportSize(ViewportX, ViewportY);
@@ -1380,7 +2038,7 @@ void ADronaMea::TeleportClick()
 
 		if (MouseX >= BtnX_Map && MouseX <= BtnX_Map + BtnSize && MouseY >= BtnY && MouseY <= BtnY + BtnSize)
 		{
-			if (!PC->IsInputKeyDown(EKeys::LeftMouseButton)) return;
+			if (!bFromTouch && !PC->IsInputKeyDown(EKeys::LeftMouseButton)) return;
 			float CurrentTime = GetWorld()->GetRealTimeSeconds();
 			//mecanism de debounce de 0.2 secunde, ca sa nu dau click si sa imi ia mai multe 
 			if (CurrentTime - LastMapToggleTime > 0.2f)
@@ -1393,7 +2051,7 @@ void ADronaMea::TeleportClick()
 		//aceeasi poveste si la butonul care imi prezinta tabelul de tip Xavier Jubier
 		if (MouseX >= BtnX_Xav && MouseX <= BtnX_Xav + BtnSize && MouseY >= BtnY && MouseY <= BtnY + BtnSize)
 		{
-			if (!PC->IsInputKeyDown(EKeys::LeftMouseButton)) return;
+			if (!bFromTouch && !PC->IsInputKeyDown(EKeys::LeftMouseButton)) return;
 			float CurrentTime = GetWorld()->GetRealTimeSeconds();
 			if (CurrentTime - LastXavToggleTime > 0.2f)
 			{
@@ -1414,7 +2072,7 @@ void ADronaMea::TeleportClick()
 		//butonul de nori cu acelasi debounce de 0.2 secunde
 		if (MouseX >= BtnX_Cloud && MouseX <= BtnX_Cloud + BtnSize && MouseY >= BtnY && MouseY <= BtnY + BtnSize)
 		{
-			if (!PC->IsInputKeyDown(EKeys::LeftMouseButton)) return;
+			if (!bFromTouch && !PC->IsInputKeyDown(EKeys::LeftMouseButton)) return;
 			float CurrentTime = GetWorld()->GetRealTimeSeconds();
 			if (CurrentTime - LastCloudToggleTime > 0.2f)
 			{
@@ -1434,7 +2092,7 @@ void ADronaMea::TeleportClick()
 		//butonul de pauza cu debounce de 0.2 secunde, verific daca dau click sau nu pe fiecare din cele 4 butoane ca sa dau return
 		if (MouseX >= BtnX_Pause && MouseX <= BtnX_Pause + BtnSize && MouseY >= BtnY && MouseY <= BtnY + BtnSize)
 		{
-			if (!PC->IsInputKeyDown(EKeys::LeftMouseButton)) return;
+			if (!bFromTouch && !PC->IsInputKeyDown(EKeys::LeftMouseButton)) return;
 			float CurrentTime = GetWorld()->GetRealTimeSeconds();
 			if (CurrentTime - LastPauseToggleTime > 0.2f)
 			{
@@ -1473,7 +2131,7 @@ void ADronaMea::TeleportClick()
 	//de asemenea, la fov 90, toate chestiile au fov de 2 grade pentru a putea da click pe ele usor fara sa fiu nevoit sa nimeresc doar un pixel
 	//exista 2 tieruri, primul este pentru sateliti naturali, pe care este mai greu de dat click, iar al doilea este pentru planete
 	FVector WorldLocation, WorldDirection;
-	if (PC->DeprojectMousePositionToWorld(WorldLocation, WorldDirection))
+	if (PC->DeprojectScreenPositionToWorld(MouseX, MouseY, WorldLocation, WorldDirection))
 	{
 		AOrbitalManager* Manager = Cast<AOrbitalManager>(UGameplayStatics::GetActorOfClass(GetWorld(), AOrbitalManager::StaticClass()));
 		if (Manager)
@@ -1536,7 +2194,7 @@ void ADronaMea::TeleportClick()
 					}
 				};
 			bool bAllowAstroClick = true;
-			if (PC->GetMousePosition(MouseX, MouseY))
+			if (MouseX >= 0.0f && MouseY >= 0.0f)
 			{
 				int32 ViewportX, ViewportY;
 				PC->GetViewportSize(ViewportX, ViewportY);
@@ -1564,7 +2222,7 @@ void ADronaMea::TeleportClick()
 				}
 				TArray<FString> MNames = { "Io", "Europa", "Ganymede", "Callisto", "Titan", "Triton" };
 				TArray<double> MRadiusKm = { 1821.6, 1560.8, 2634.1, 2410.3, 2574.7, 1353.4 };
-				if(Manager->bUseSatelites == true){
+				if (Manager->bUseSatelites == true) {
 					for (int32 i = 0; i < Manager->MajorMoonsMeshes.Num() && i < MNames.Num() && i < Manager->MajorMoonsList.Num(); i++)
 					{
 						CheckBodyClick(Manager->MajorMoonsMeshes[i], MNames[i], MRadiusKm[i], Manager->MajorMoonsList[i].DistanceKm);
@@ -1636,7 +2294,7 @@ void ADronaMea::TeleportClick()
 			}
 		}
 		if (!bMapModeActive) return;
-		if (PC->IsInputKeyDown(EKeys::LeftMouseButton))
+		if (!bFromTouch && PC->IsInputKeyDown(EKeys::LeftMouseButton))
 		{
 			return;
 		}
