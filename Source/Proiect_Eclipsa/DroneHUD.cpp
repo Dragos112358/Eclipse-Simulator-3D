@@ -156,6 +156,15 @@ void ADroneHUD::DrawHUD()
 	}
 
 	float UI = FMath::Min(ScaleX, ScaleY) * DPIScale;
+
+	// Marim HUD-ul cu 28% numai daca Pixel Streaming trimite un viewport
+	// de dimensiune mobila. Pe laptop, indiferent ca e multiplayer, ramane 1.0.
+	const bool bMobileMultiplayerViewport =
+		ADronaMea::bUseMultiplayer &&
+		FMath::Min(Canvas->ClipX, Canvas->ClipY) <= 760.0f;
+	const float MultiplayerTextScale = bMobileMultiplayerViewport ? 1.28f : 1.0f;
+	UI *= MultiplayerTextScale;
+
 	CachedUI = UI / DPIScale;
 	auto S = [&](float Val) { return Val * UI; };
 
@@ -281,7 +290,7 @@ void ADroneHUD::DrawHUD()
 		Y_Pos += LineHeight;
 
 		FString TextMSL = AOrbitalManager::TrString(FString::Printf(TEXT("ALT. ABSOLUTA (MSL): %.1f %s"), DisplayAltMSL, *AltUnit), FString::Printf(TEXT("ABS ALT (MSL): %.1f %s"), DisplayAltMSL, *AltUnit));
-		DrawTextWithShadow(TextMSL, TextStandard, X_Pos, Y_Pos, 1.8f);
+		DrawTextWithShadow(TextMSL, TextStandard, X_Pos, Y_Pos, S(1.8f));
 		Y_Pos += LineHeight;
 
 		/*DrawTextWithShadow(FString::Printf(TEXT("LAT: %.5f"), Latitudine), TextStandard, X_Pos, Y_Pos, S(1.8f));
@@ -596,7 +605,7 @@ void ADroneHUD::DrawHUD()
 			DrawThickLine(Canvas, StartX, LineY - S(10.0f), StartX, LineY, S(3.0f), ScaleColor);
 			DrawThickLine(Canvas, EndX, LineY - S(10.0f), EndX, LineY, S(3.0f), ScaleColor);
 			float TextOffset = (ScaleText.Len() * 5.0f);
-			DrawText(ScaleText, ScaleColor, StartX + (ScalePixels / 2.0f) - TextOffset, LineY - 25.0f, HUDFont, 1.2f);
+			DrawText(ScaleText, ScaleColor, StartX + (ScalePixels / 2.0f) - TextOffset, LineY - 25.0f, HUDFont, 1.2f * MultiplayerTextScale);
 		}
 	}
 	bool bUpdateRaycastsThisFrame = false;
@@ -666,7 +675,7 @@ void ADroneHUD::DrawHUD()
 						}
 						if (!bHitMountain)
 						{
-							DrawText(Label.Name, FColor(0, 255, 255), ScreenPos.X + 10.0f, ScreenPos.Y - 15.0f, nullptr, 1.5f, false);
+							DrawText(Label.Name, FColor(0, 255, 255), ScreenPos.X + 10.0f, ScreenPos.Y - 15.0f, nullptr, 1.5f * MultiplayerTextScale, false);
 						}
 					}
 				}
@@ -704,8 +713,8 @@ void ADroneHUD::DrawHUD()
 					if (!bHitMountain)
 					{
 						float TWidth, THeight;
-						GetTextSize(Planet.Name, TWidth, THeight, HUDFont, 1.5f);
-						DrawText(Planet.Name, Planet.Color, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f, false);
+						GetTextSize(Planet.Name, TWidth, THeight, HUDFont, 1.5f * MultiplayerTextScale);
+						DrawText(Planet.Name, Planet.Color, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f * MultiplayerTextScale, false);
 					}
 				}
 			}
@@ -780,8 +789,8 @@ void ADroneHUD::DrawHUD()
 						else if (NumeEn == TEXT("Moon"))
 							MoonColor = FColor(230, 230, 250);
 						float TWidth, THeight;
-						GetTextSize(NumeFinal, TWidth, THeight, HUDFont, 1.5f);
-						DrawText(NumeFinal, MoonColor, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f, false);
+						GetTextSize(NumeFinal, TWidth, THeight, HUDFont, 1.5f * MultiplayerTextScale);
+						DrawText(NumeFinal, MoonColor, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f * MultiplayerTextScale, false);
 					}
 				}
 			}
@@ -824,8 +833,8 @@ void ADroneHUD::DrawHUD()
 						{
 							FString NumeSoare = AOrbitalManager::TrString(TEXT("Soare"), TEXT("Sun"));
 							float TWidth, THeight;
-							GetTextSize(NumeSoare, TWidth, THeight, HUDFont, 1.5f);
-							DrawText(NumeSoare, FColor::Yellow, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f, false);
+							GetTextSize(NumeSoare, TWidth, THeight, HUDFont, 1.5f * MultiplayerTextScale);
+							DrawText(NumeSoare, FColor::Yellow, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f * MultiplayerTextScale, false);
 						}
 					}
 				}
@@ -854,8 +863,8 @@ void ADroneHUD::DrawHUD()
 					{
 						FString NumeLuna = AOrbitalManager::TrString(TEXT("Luna"), TEXT("Moon"));
 						float TWidth, THeight;
-						GetTextSize(NumeLuna, TWidth, THeight, HUDFont, 1.5f);
-						DrawText(NumeLuna, FColor::Silver, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f, false);
+						GetTextSize(NumeLuna, TWidth, THeight, HUDFont, 1.5f * MultiplayerTextScale);
+						DrawText(NumeLuna, FColor::Silver, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, 1.5f * MultiplayerTextScale, false);
 					}
 				}
 			}
@@ -901,7 +910,7 @@ void ADroneHUD::DrawHUD()
 						}
 						if (!bHitMountain)
 						{
-							DrawText(Label.Name.ToUpper(), ConstColor, ScreenPos.X, ScreenPos.Y, HUDFont, 2.0f, false);
+							DrawText(Label.Name.ToUpper(), ConstColor, ScreenPos.X, ScreenPos.Y, HUDFont, 2.0f * MultiplayerTextScale, false);
 						}
 					}
 				}
@@ -949,8 +958,8 @@ void ADroneHUD::DrawHUD()
 					if (!GetWorld()->LineTraceSingleByChannel(Hit, CameraLocation, WorldPos, ECC_Visibility, TextParams))
 					{
 						float TWidth, THeight;
-						GetTextSize(Lbl, TWidth, THeight, HUDFont, FontScale);
-						DrawText(Lbl, TxtColor, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, FontScale, false);
+						GetTextSize(Lbl, TWidth, THeight, HUDFont, FontScale * MultiplayerTextScale);
+						DrawText(Lbl, TxtColor, ScreenPos.X - (TWidth / 2.0f), ScreenPos.Y - (THeight / 2.0f), HUDFont, FontScale * MultiplayerTextScale, false);
 					}
 				}
 			};
@@ -1094,7 +1103,7 @@ void ADroneHUD::DrawHUD()
 				Tile.BlendMode = SE_BLEND_Translucent;
 				Canvas->DrawItem(Tile);
 			}
-			else DrawText(FallbackText, OutlineColor, X + 10.0f, BtnY + 25.0f, HUDFont, 1.0f);
+			else DrawText(FallbackText, OutlineColor, X + 10.0f, BtnY + 25.0f, HUDFont, 1.0f * MultiplayerTextScale);
 		};
 	//afisez cu alb in :
 	//apar texte ca fallback daca nu merg iconitele de incarcat, le-am lasat din faza de testing

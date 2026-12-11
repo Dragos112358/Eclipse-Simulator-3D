@@ -3242,7 +3242,7 @@ void AOrbitalManager::ReceiveDataFromPython()
 	}
 }
 //aici initializez socketul udp pe portul 5000
-void AOrbitalManager::InitSocket()
+/*void AOrbitalManager::InitSocket()
 {
 	Socket = FUdpSocketBuilder(TEXT("EclipseSocket"))
 		.AsNonBlocking()
@@ -3258,7 +3258,57 @@ void AOrbitalManager::InitSocket()
 	bool bIsValid;
 	RemoteAddr->SetIp(TEXT("127.0.0.1"), bIsValid);
 	RemoteAddr->SetPort(5000);
+}*/
+
+
+void AOrbitalManager::InitSocket()
+{
+	int32 LocalPort;
+	int32 RemotePort;
+
+	if (ADronaMea::bUseMultiplayer)
+	{
+		const int32 BasePort = ADronaMea::GetMultiplayerPortBase();
+
+		LocalPort = BasePort + 1;
+		RemotePort = BasePort;
+	}
+	else
+	{
+		// Porturile originale.
+		LocalPort = 5001;
+		RemotePort = 5000;
+	}
+
+	Socket = FUdpSocketBuilder(TEXT("EclipseSocket"))
+		.AsNonBlocking()
+		.AsReusable()
+		.BoundToAddress(FIPv4Address::Any)
+		.BoundToPort(LocalPort)
+		.Build();
+
+	if (Socket)
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("UDP Socket initializat pe portul %d; Python asculta pe %d."),
+			LocalPort, RemotePort);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("Nu s-a putut initializa socketul UDP pe portul %d."),
+			LocalPort);
+	}
+
+	RemoteAddr = ISocketSubsystem::Get(
+		PLATFORM_SOCKETSUBSYSTEM
+	)->CreateInternetAddr();
+
+	bool bIsValid;
+	RemoteAddr->SetIp(TEXT("127.0.0.1"), bIsValid);
+	RemoteAddr->SetPort(RemotePort);
 }
+
 //la inchidere, nu las socketul in aer, ci il inchid
 void AOrbitalManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {

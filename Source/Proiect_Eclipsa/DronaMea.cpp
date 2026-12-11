@@ -38,6 +38,16 @@
 #include "EclipseBrowserWidget.h"
 #include "Misc/CoreDelegates.h" //pentru oprirea serverului de python
 #include "InputCoreTypes.h"
+#include "HAL/PlatformProcess.h"
+
+bool ADronaMea::bUseMultiplayer = true;
+
+int32 ADronaMea::GetMultiplayerPortBase()
+{
+	const uint32 ProcessId = FPlatformProcess::GetCurrentProcessId();
+	return 20000 + static_cast<int32>((ProcessId % 9700) * 3);
+}
+
 ADronaMea::ADronaMea()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -217,7 +227,7 @@ void ADronaMea::BeginPlay()
 	FPaths::MakePlatformFilename(ServerPath);
 	if (FPaths::FileExists(ServerPath))
 	{
-		PythonServerHandle = FPlatformProcess::CreateProc(
+		/*PythonServerHandle = FPlatformProcess::CreateProc(
 			*ServerPath,
 			TEXT(""),
 			true,
@@ -227,7 +237,41 @@ void ADronaMea::BeginPlay()
 			0,
 			*ServerDir,
 			nullptr
+		);*/
+		//adaigat pentru modul multiplayer
+		FString ServerArgs;
+
+		if (bUseMultiplayer)
+		{
+			const int32 BasePort = GetMultiplayerPortBase();
+
+			ServerArgs = FString::Printf(
+				TEXT("--multiplayer-base-port=%d"),
+				BasePort
+			);
+
+			UE_LOG(LogTemp, Log,
+				TEXT("Multiplayer activ: UDP %d/%d/%d"),
+				BasePort, BasePort + 1, BasePort + 2);
+		}
+		else
+		{
+			ServerArgs = TEXT("");
+		}
+
+		PythonServerHandle = FPlatformProcess::CreateProc(
+			*ServerPath,
+			*ServerArgs,
+			true,
+			true,
+			true,
+			nullptr,
+			0,
+			*ServerDir,
+			nullptr
 		);
+
+
 		if (PythonServerHandle.IsValid())
 		{
 			if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 5.0f, FColor::Green, TEXT("Serverul Python a pornit cu succes!"));
@@ -243,14 +287,32 @@ void ADronaMea::BeginPlay()
 		if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 15.0f, FColor::Red, TEXT("EROARE: Server.exe nu a fost gasit!"));
 	}
 
-	FCoreDelegates::OnEnginePreExit.AddLambda([]()
+	/*FCoreDelegates::OnEnginePreExit.AddLambda([]()
 		{
 			FPlatformProcess::CreateProc(
 				TEXT("taskkill.exe"),
 				TEXT("/F /T /IM Server.exe"),
 				true, true, true, nullptr, 0, nullptr, nullptr
 			);
-		});
+		});*/
+		//aduagat pentru multiplayer
+	if (bUseMultiplayer)
+	{
+		// Backendul propriu va fi oprit in EndPlay.
+	}
+	else
+	{
+		// Comportamentul original single-player.
+		FCoreDelegates::OnEnginePreExit.AddLambda([]()
+			{
+				FPlatformProcess::CreateProc(
+					TEXT("taskkill.exe"),
+					TEXT("/F /T /IM Server.exe"),
+					true, true, true, nullptr, 0, nullptr, nullptr
+				);
+			});
+	}
+
 	/*aici mapez tastele sa faca actiuni, m trece de la third person la privire de sus
 	* MapClick ma poate duce in alta locatie pe modul harta sau daca sunt la sol si dau click pe o planeta/satelit, o voi urmari
 	  OpenHelp este accesibila de pe f10, de regula f1 era tasta buna de help, dar unreal are default pe f1 alta setare
@@ -417,6 +479,13 @@ void ADronaMea::BeginPlay()
 			MainMenuWidget = CreateWidget<UMainMenuWidget>(PC, UMainMenuWidget::StaticClass());
 			if (MainMenuWidget)
 			{
+				if (bUseMultiplayer)
+				{
+					// Lasam meniul la scara desktop initiala. In Tick il marim numai
+					// daca viewportul primit prin Pixel Streaming este de dimensiune mobila.
+					MainMenuWidget->SetRenderTransformPivot(FVector2D(0.0f, 0.0f));
+					MainMenuWidget->SetRenderScale(FVector2D(1.0f, 1.0f));
+				}
 				MainMenuWidget->AddToViewport(50);
 				MainMenuWidget->SetVisibility(ESlateVisibility::Visible);
 			}
@@ -511,6 +580,31 @@ void ADronaMea::Tick(float DeltaTime)
 	UpdateManualTouchControls();
 
 	APlayerController* PC = Cast<APlayerController>(GetController());
+
+	// Pixel Streaming actualizeaza dimensiunea viewportului dupa conectarea playerului.
+	// Detectam telefonul dupa latura scurta a rezolutiei primite (inclusiv cu
+	// ViewportResScale=1.5). Pe laptop pastram exact scara originala 1.0.
+	if (bUseMultiplayer && PC && MainMenuWidget)
+	{
+		int32 MobileViewportX = 0;
+		int32 MobileViewportY = 0;
+		PC->GetViewportSize(MobileViewportX, MobileViewportY);
+		if (MobileViewportX > 0 && MobileViewportY > 0)
+		{
+			const bool bMobileViewport =
+				FMath::Min(MobileViewportX, MobileViewportY) <= 760;
+			static bool bLastMobileViewport = false;
+			if (bMobileViewport != bLastMobileViewport)
+			{
+				const FVector2D MenuScale = bMobileViewport
+					? FVector2D(1.28f, 1.28f)
+					: FVector2D(1.0f, 1.0f);
+				MainMenuWidget->SetRenderScale(MenuScale);
+				bLastMobileViewport = bMobileViewport;
+			}
+		}
+	}
+
 	if (PC && !PC->bShowMouseCursor && bMapModeActive)
 	{
 		PC->bShowMouseCursor = true;
@@ -540,10 +634,9 @@ void ADronaMea::Tick(float DeltaTime)
 			FVector SafePosition = GroundHit.Location + FVector(0.0f, 0.0f, 5000.0f);
 			SetActorLocation(SafePosition);
 		}
-		else
-		{
-			SetActorLocation(HighPoint);
-		}
+		// Daca Cesium nu a incarcat inca terenul, pastram ultima pozitie a dronei.
+		// Nu o mai mutam la HighPoint (Z=900000), deoarece ar alterna intre inaltimea
+		// de siguranta si sol la fiecare cadru in care trace-ul reuseste/esueaza.
 		if (SearchTimeout <= 0.0f)
 		{
 			bSearchingForGround = false;
@@ -867,8 +960,13 @@ float ADronaMea::GetVirtualJoystickRadius(
 	const float SafeMultiplier =
 		FMath::Clamp(VirtualJoystickSizeMultiplier, 0.25f, 3.0f);
 
+	// Marim joystickurile numai pe viewport mobil in modul multiplayer.
+	// Pe laptop si in single-player pastram dimensiunea originala.
+	const float MobileTouchScale =
+		(bUseMultiplayer && MinDimension <= 760.0f) ? 1.28f : 1.0f;
+
 	return FMath::Clamp(
-		MinDimension * 0.095f * SafeMultiplier,
+		MinDimension * 0.095f * SafeMultiplier * MobileTouchScale,
 		25.0f,
 		240.0f
 	);
@@ -972,6 +1070,9 @@ void ADronaMea::UpdateManualTouchControls()
 		MovementJoystickFingerIndex = INDEX_NONE;
 		VerticalJoystickFingerIndex = INDEX_NONE;
 		ActiveTouchFingerIndex = INDEX_NONE;
+		PinchTouchFingerIndex = INDEX_NONE;
+		bPinchGestureActive = false;
+		LastPinchDistance = 0.0f;
 
 		bMouseJoystickActive = false;
 		bMouseVerticalJoystickActive = false;
@@ -1000,6 +1101,12 @@ void ADronaMea::UpdateManualTouchControls()
 		static_cast<float>(ViewportX),
 		static_cast<float>(ViewportY)
 	);
+
+	// Pe viewport mobil toleram mici miscari naturale ale degetului.
+	// Pe laptop si in single-player pastram pragul original de 10 pixeli.
+	const bool bMobileTouchViewport =
+		bUseMultiplayer && FMath::Min(ViewportX, ViewportY) <= 760;
+	const float TouchMoveThreshold = bMobileTouchViewport ? 18.0f : 10.0f;
 
 	ADroneHUD* DroneHUD = Cast<ADroneHUD>(PC->GetHUD());
 
@@ -1128,12 +1235,17 @@ void ADronaMea::UpdateManualTouchControls()
 			}
 			else if (ActiveTouchFingerIndex == Index)
 			{
-				if (bMapModeActive)
+				if (PinchTouchFingerIndex != INDEX_NONE)
+				{
+					// Pinch-ul are prioritate; nu deplasam harta cu primul deget.
+					bActiveTouchMoved = true;
+				}
+				else if (bMapModeActive)
 				{
 					if (FVector2D::Distance(
 						ActiveTouchStartPosition,
 						Position
-					) > 10.0f)
+					) > TouchMoveThreshold)
 					{
 						bActiveTouchMoved = true;
 					}
@@ -1149,12 +1261,65 @@ void ADronaMea::UpdateManualTouchControls()
 						);
 					}
 				}
-				else if (FVector2D::Distance(
+				/*else if (FVector2D::Distance(
 					ActiveTouchStartPosition,
 					Position
 				) > 10.0f)
 				{
 					bActiveTouchMoved = true;
+				}*/
+				else if (FVector2D::Distance(
+					ActiveTouchStartPosition,
+					Position
+				) > TouchMoveThreshold)
+				{
+					bActiveTouchMoved = true;
+
+					// Control cu un singur deget, activ doar in multiplayer.
+					// Nu interfereaza cu pinch-ul sau cu comportamentul desktop.
+					if (bUseMultiplayer && IsFreeFlightMode() && SpringArm)
+					{
+						const FVector2D Delta = Position - LastTouchPosition;
+
+						// Sensibilitate touch normalizata la dimensiunea viewport-ului.
+						// O glisare pe toata latimea ecranului = aproximativ 62.5 grade yaw.
+						const float SafeViewportWidth =
+							FMath::Max(ViewportSize.X, 1.0f);
+						const float SafeViewportHeight =
+							FMath::Max(ViewportSize.Y, 1.0f);
+
+						const float YawDelta =
+							(Delta.X / SafeViewportWidth) *
+							62.5f * SensibilitateMouse;
+
+						AddActorWorldRotation(
+							FRotator(0.0f, YawDelta, 0.0f)
+						);
+
+						// O glisare pe toata inaltimea ecranului = aproximativ 87.5 grade pitch.
+						float PitchDelta =
+							-(Delta.Y / SafeViewportHeight) *
+							87.5f * SensibilitateMouse;
+
+						if (bInvertMouseY)
+						{
+							PitchDelta *= -1.0f;
+						}
+
+						FRotator SpringArmRotation =
+							SpringArm->GetRelativeRotation();
+
+						SpringArmRotation.Pitch = FMath::Clamp(
+							SpringArmRotation.Pitch + PitchDelta,
+							-89.9f,
+							89.9f
+						);
+
+						SpringArmRotation.Yaw = 0.0f;
+						SpringArmRotation.Roll = 0.0f;
+
+						SpringArm->SetRelativeRotation(SpringArmRotation);
+					}
 				}
 
 				LastTouchPosition = Position;
@@ -1195,14 +1360,44 @@ void ADronaMea::UpdateManualTouchControls()
 				}
 				else if (ActiveTouchFingerIndex == INDEX_NONE)
 				{
+					// Primul deget liber: click/drag normal sau primul deget pentru pinch.
 					ActiveTouchFingerIndex = Index;
 					ActiveTouchStartPosition = Position;
 					LastTouchPosition = Position;
 					bActiveTouchMoved = false;
 				}
+				else if (bUseMultiplayer && PinchTouchFingerIndex == INDEX_NONE)
+				{
+					// Al doilea deget liber este rezervat gestului pinch.
+					float FirstX = 0.0f;
+					float FirstY = 0.0f;
+					bool bFirstPressed = false;
+
+					PC->GetInputTouchState(
+						static_cast<ETouchIndex::Type>(ActiveTouchFingerIndex),
+						FirstX,
+						FirstY,
+						bFirstPressed
+					);
+
+					if (bFirstPressed)
+					{
+						PinchTouchFingerIndex = Index;
+						bPinchGestureActive = true;
+						bActiveTouchMoved = true; // Nu mai poate deveni click/teleport sau drag.
+						LastPinchDistance = FVector2D::Distance(
+							FVector2D(FirstX, FirstY),
+							Position
+						);
+					}
+					else
+					{
+						TouchFingerIgnored[Index] = 1;
+					}
+				}
 				else
 				{
-					// Atingerile suplimentare nu devin clickuri accidentale.
+					// Atingerile suplimentare nealocate nu devin clickuri accidentale.
 					TouchFingerIgnored[Index] = 1;
 				}
 			}
@@ -1223,7 +1418,29 @@ void ADronaMea::UpdateManualTouchControls()
 				VirtualJoystickControlAxis = FVector2D::ZeroVector;
 			}
 
-			if (ActiveTouchFingerIndex == Index)
+			if (PinchTouchFingerIndex != INDEX_NONE &&
+				(ActiveTouchFingerIndex == Index ||
+					PinchTouchFingerIndex == Index))
+			{
+				// Daca se ridica unul dintre degetele pinch, anulam gestul.
+				const int32 OtherFinger =
+					(ActiveTouchFingerIndex == Index)
+					? PinchTouchFingerIndex
+					: ActiveTouchFingerIndex;
+
+				if (OtherFinger >= 0 && OtherFinger < TouchFingerIgnored.Num())
+				{
+					// Degetul ramas apasat nu trebuie sa devina click/drag.
+					TouchFingerIgnored[OtherFinger] = 1;
+				}
+
+				ActiveTouchFingerIndex = INDEX_NONE;
+				PinchTouchFingerIndex = INDEX_NONE;
+				bPinchGestureActive = false;
+				LastPinchDistance = 0.0f;
+				bActiveTouchMoved = false;
+			}
+			else if (ActiveTouchFingerIndex == Index)
 			{
 				if (!bActiveTouchMoved)
 				{
@@ -1241,6 +1458,79 @@ void ADronaMea::UpdateManualTouchControls()
 		}
 
 		TouchFingerWasDown[Index] = bPressed ? 1 : 0;
+	}
+
+	// Pinch-to-zoom pentru mobil. Este activat numai in modul multiplayer;
+	// mouse-ul si wheel-ul desktop raman pe implementarea originala.
+	if (bUseMultiplayer &&
+		bPinchGestureActive &&
+		ActiveTouchFingerIndex != INDEX_NONE &&
+		PinchTouchFingerIndex != INDEX_NONE)
+	{
+		float AX = 0.0f;
+		float AY = 0.0f;
+		float BX = 0.0f;
+		float BY = 0.0f;
+		bool bAPressed = false;
+		bool bBPressed = false;
+
+		PC->GetInputTouchState(
+			static_cast<ETouchIndex::Type>(ActiveTouchFingerIndex),
+			AX, AY, bAPressed
+		);
+		PC->GetInputTouchState(
+			static_cast<ETouchIndex::Type>(PinchTouchFingerIndex),
+			BX, BY, bBPressed
+		);
+
+		if (bAPressed && bBPressed)
+		{
+			const float CurrentDistance = FVector2D::Distance(
+				FVector2D(AX, AY),
+				FVector2D(BX, BY)
+			);
+
+			if (LastPinchDistance > 1.0f && CurrentDistance > 1.0f)
+			{
+				const float DistanceRatio = CurrentDistance / LastPinchDistance;
+
+				// Pinch mai receptiv pe telefon, cu amplificare controlata.
+				constexpr float PinchSensitivity = 2.5f;
+				const float AdjustedDistanceRatio =
+					1.0f + (DistanceRatio - 1.0f) * PinchSensitivity;
+
+				// Pragul filtreaza tremurul; limita evita salturile bruste pe frame.
+				if (FMath::Abs(DistanceRatio - 1.0f) > 0.0015f)
+				{
+					const float ZoomRatio = FMath::Clamp(
+						AdjustedDistanceRatio, 0.875f, 1.125f
+					);
+
+					if (bMapModeActive && MapSpringArm)
+					{
+						// Degete departate = camera mai aproape de glob.
+						MapSpringArm->TargetArmLength = FMath::Clamp(
+							MapSpringArm->TargetArmLength / ZoomRatio,
+							1000.0f,
+							2500000000000.0f
+						);
+					}
+					else if (PC->PlayerCameraManager)
+					{
+						// Degete departate = FOV mai mic = zoom in.
+						const float CurrentFOV = PC->PlayerCameraManager->GetFOVAngle();
+						const float NewFOV = FMath::Clamp(
+							CurrentFOV / ZoomRatio,
+							0.00001f,
+							135.0f
+						);
+						PC->PlayerCameraManager->SetFOV(NewFOV);
+					}
+				}
+			}
+
+			LastPinchDistance = CurrentDistance;
+		}
 	}
 
 	// Mouse-ul permite testarea joystickurilor in editor fara bUseMouseForTouch.
@@ -2144,6 +2434,14 @@ void ADronaMea::TeleportClickAtPosition(
 			float CurrentFOV = 90.0f;
 			if (PC->PlayerCameraManager) CurrentFOV = PC->PlayerCameraManager->GetFOVAngle();
 			float MinimumScreenAngle = (CurrentFOV / 1080.0f) * 8.0f;
+			if (bFromTouch && bUseMultiplayer && FMath::Min(InputViewportX, InputViewportY) <= 760)
+			{
+				// Pe telefon, tinta tactila are raza de 64 pixeli in viewport (de 2 ori mai mare).
+				// Modificarea se aplica doar la touch, in multiplayer, pe viewporturi mici.
+				// Laptopul si single-player pastreaza comportamentul original.
+				const float SafeViewportHeight = FMath::Max(static_cast<float>(InputViewportY), 1.0f);
+				MinimumScreenAngle = (CurrentFOV / SafeViewportHeight) * 64.0f;
+			}
 			auto CheckBodyClick = [&](USceneComponent* Comp, FString Name, double BodyRadiusKm, double BodyDistanceKm)
 				{
 					if (!Comp || !Comp->IsVisible()) return;
@@ -2580,7 +2878,7 @@ void ADronaMea::ToggleHelpMenu()
 }
 
 
-void ADronaMea::EndPlay(const EEndPlayReason::Type EndPlayReason)
+/*void ADronaMea::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// Pentru siguranta maxima, daca drona este distrusa in timpul jocului (ex: schimbi harta)
 	// Tragem "glontul de gratie" si aici. Daca serverul e deja mort, comanda pur si simplu va fi ignorata.
@@ -2594,6 +2892,37 @@ void ADronaMea::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		FPlatformProcess::CloseProc(PythonServerHandle);
 		PythonServerHandle.Reset();
+	}
+
+	Super::EndPlay(EndPlayReason);
+}*/
+
+void ADronaMea::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (bUseMultiplayer)
+	{
+		// Oprim exclusiv backendul acestei instante.
+		if (PythonServerHandle.IsValid())
+		{
+			FPlatformProcess::TerminateProc(PythonServerHandle, true);
+			FPlatformProcess::CloseProc(PythonServerHandle);
+			PythonServerHandle.Reset();
+		}
+	}
+	else
+	{
+		// Comportamentul original single-player.
+		FPlatformProcess::CreateProc(
+			TEXT("taskkill.exe"),
+			TEXT("/F /T /IM Server.exe"),
+			true, true, true, nullptr, 0, nullptr, nullptr
+		);
+
+		if (PythonServerHandle.IsValid())
+		{
+			FPlatformProcess::CloseProc(PythonServerHandle);
+			PythonServerHandle.Reset();
+		}
 	}
 
 	Super::EndPlay(EndPlayReason);

@@ -15,6 +15,10 @@ class PROIECT_ECLIPSA_API ADronaMea : public APawn
 
 public:
     ADronaMea();
+
+    static bool bUseMultiplayer;
+    static int32 GetMultiplayerPortBase();
+
     float CurrentFogIntensity = 0.0f; // intensitate subunitara, ca si pentru ploaie si ninsoare
 
 protected:
@@ -192,6 +196,12 @@ public:
     bool bActiveTouchMoved = false;
     FVector2D ActiveTouchStartPosition = FVector2D::ZeroVector;
     FVector2D LastTouchPosition = FVector2D::ZeroVector;
+
+    // Al doilea deget liber este folosit pentru pinch-to-zoom in modul multiplayer.
+    // Nu modifica alocarea celor doua joystickuri existente.
+    int32 PinchTouchFingerIndex = INDEX_NONE;
+    bool bPinchGestureActive = false;
+    float LastPinchDistance = 0.0f;
 
     // Starea celor zece degete touch disponibile in Unreal.
     TArray<uint8> TouchFingerWasDown;

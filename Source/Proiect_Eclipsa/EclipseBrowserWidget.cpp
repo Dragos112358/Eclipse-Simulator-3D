@@ -2121,7 +2121,23 @@ void UEclipseBrowserWidget::PopulateCityVisibilityInternal(double TargetJDTT, bo
 	FIPv4Address::Parse(TEXT("127.0.0.1"), ServerIP);
 	TSharedRef<FInternetAddr> TargetAddr = SocketSubsystem->CreateInternetAddr();
 	TargetAddr->SetIp(ServerIP.Value);
-	TargetAddr->SetPort(5002);
+	//TargetAddr->SetPort(5002);
+
+	//aici inlocuiesc acea linie cu partea de multiplayer
+	int32 CityRequestPort;
+
+	if (ADronaMea::bUseMultiplayer)
+	{
+		CityRequestPort = ADronaMea::GetMultiplayerPortBase() + 2;
+	}
+	else
+	{
+		CityRequestPort = 5002;
+	}
+
+	TargetAddr->SetPort(CityRequestPort);
+	//pana aici am facut inlocuirea pentru multiplayer
+
 	uint8 Payload[9];
 	FMemory::Memcpy(Payload, &TargetJDTT, sizeof(double));
 	Payload[8] = bIsLunar ? 1 : 0;
